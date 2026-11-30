@@ -164,3 +164,4 @@ data/MNIST/
 data/mnist_mlp.pt
 data/imagenette/
 data/resnet18_imagenette_acts.npz
+data/brainmap_any_*.npz

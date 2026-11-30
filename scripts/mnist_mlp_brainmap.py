@@ -66,7 +66,7 @@ def box(extent) -> tuple[float, float, float, float]:
     return (-extent, extent, -extent, extent) if np.isscalar(extent) else tuple(extent)
 
 
-def fields(pos: np.ndarray, extent):
+def fields(pos: np.ndarray, extent, sigma_frac: float = 0.012):
     """Bin neurons onto a grid and blur: tissue density, and a kernel-smoothed value map per neuron weight."""
     x0, x1, y0, y1 = box(extent)
     h = GRID
@@ -75,12 +75,12 @@ def fields(pos: np.ndarray, extent):
     iy = np.clip(((pos[:, 1] - y0) / (y1 - y0) * h).astype(int), 0, h - 1)
     counts = np.zeros((h, w))
     np.add.at(counts, (iy, ix), 1)
-    density = gaussian_filter(counts, GRID * 0.012)
+    density = gaussian_filter(counts, GRID * sigma_frac)
 
     def smooth(values: np.ndarray) -> np.ndarray:
         acc = np.zeros((h, w))
         np.add.at(acc, (iy, ix), values)
-        return gaussian_filter(acc, GRID * 0.012) / np.maximum(density, 1e-9)
+        return gaussian_filter(acc, GRID * sigma_frac) / np.maximum(density, 1e-9)
 
     return density, smooth
 
