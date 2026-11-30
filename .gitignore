@@ -161,3 +161,4 @@ cython_debug/
 
 # MNIST download cache
 data/MNIST/
+data/mnist_mlp.pt
