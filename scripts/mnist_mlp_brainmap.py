@@ -61,16 +61,25 @@ def layout(profiles: np.ndarray) -> np.ndarray:
     return (emb - (lo + hi) / 2) / ((hi - lo).max() / 2)  # center the bounding box, fit to [-1, 1]
 
 
-def fields(pos: np.ndarray, extent: float):
+def box(extent) -> tuple[float, float, float, float]:
+    """A scalar extent means the square [-e, e]^2; otherwise (x0, x1, y0, y1)."""
+    return (-extent, extent, -extent, extent) if np.isscalar(extent) else tuple(extent)
+
+
+def fields(pos: np.ndarray, extent):
     """Bin neurons onto a grid and blur: tissue density, and a kernel-smoothed value map per neuron weight."""
-    idx = np.clip(((pos + extent) / (2 * extent) * GRID).astype(int), 0, GRID - 1)
-    counts = np.zeros((GRID, GRID))
-    np.add.at(counts, (idx[:, 1], idx[:, 0]), 1)
+    x0, x1, y0, y1 = box(extent)
+    h = GRID
+    w = int(round(GRID * (x1 - x0) / (y1 - y0)))
+    ix = np.clip(((pos[:, 0] - x0) / (x1 - x0) * w).astype(int), 0, w - 1)
+    iy = np.clip(((pos[:, 1] - y0) / (y1 - y0) * h).astype(int), 0, h - 1)
+    counts = np.zeros((h, w))
+    np.add.at(counts, (iy, ix), 1)
     density = gaussian_filter(counts, GRID * 0.012)
 
     def smooth(values: np.ndarray) -> np.ndarray:
-        acc = np.zeros((GRID, GRID))
-        np.add.at(acc, (idx[:, 1], idx[:, 0]), values)
+        acc = np.zeros((h, w))
+        np.add.at(acc, (iy, ix), values)
         return gaussian_filter(acc, GRID * 0.012) / np.maximum(density, 1e-9)
 
     return density, smooth
@@ -78,11 +87,11 @@ def fields(pos: np.ndarray, extent: float):
 
 def render(ax, pos, z, density, smooth, extent, dot_size):
     ax.set_facecolor(BG)
-    ext = (-extent, extent, -extent, extent)
+    ext = box(extent)
     tissue = np.clip(density / np.quantile(density[density > 0], 0.9), 0, 1)
 
     # Faint "tissue" wherever neurons are, so the map has a shape even where nothing fires.
-    glow = np.zeros((GRID, GRID, 4))
+    glow = np.zeros((*density.shape, 4))
     glow[..., :3] = 0.55
     glow[..., 3] = tissue ** 0.6 * 0.22
     ax.imshow(glow, extent=ext, origin="lower", interpolation="bilinear")
@@ -96,8 +105,8 @@ def render(ax, pos, z, density, smooth, extent, dot_size):
     order = np.argsort(np.abs(z))
     ax.scatter(*pos[order].T, s=dot_size, c=CMAP((np.clip(z[order] / ZMAX, -1, 1) + 1) / 2),
                edgecolors="none", zorder=3)
-    ax.set_xlim(-extent, extent)
-    ax.set_ylim(-extent, extent)
+    ax.set_xlim(ext[0], ext[1])
+    ax.set_ylim(ext[2], ext[3])
     ax.set_aspect("equal")
     ax.axis("off")
 
