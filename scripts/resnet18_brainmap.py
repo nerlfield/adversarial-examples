@@ -22,9 +22,14 @@ warnings.filterwarnings("ignore")
 CLASSES = ["tench", "springer", "cassette player", "chain saw", "church",
            "French horn", "garbage truck", "gas pump", "golf ball", "parachute"]
 IMAGENET_IDX = [0, 217, 482, 491, 497, 566, 569, 571, 574, 701]
+CACHE = ROOT / "data" / "resnet18_imagenette_acts.npz"
+STAGES = ["stem", "layer1", "layer2", "layer3", "layer4", "outputs"]
 
 
 def collect():
+    if CACHE.exists():
+        d = np.load(CACHE)
+        return d["acts"], d["y"], d["depth"]
     torch.set_num_threads(4)
     model = models.resnet18(weights=models.ResNet18_Weights.IMAGENET1K_V1).eval()
     tf = transforms.Compose([
@@ -51,16 +56,27 @@ def collect():
     depth = np.concatenate([np.full(c.shape[1], i) for i, c in enumerate(captured)] + [np.full(1000, len(captured))])
     print(f"forward passes: {len(ds)} images in {time.time() - t:.0f}s on CPU, "
           f"{correct / len(ds):.1%} correct among the 10 classes")
-    return torch.cat(feats).numpy(), torch.cat(labels).numpy(), depth
+    acts, y = torch.cat(feats).numpy(), torch.cat(labels).numpy()
+    np.savez(CACHE, acts=acts, y=y, depth=depth)
+    return acts, y, depth
 
 
-def main():
+def selectivity():
+    """Per-class mean z-scored response of every unit that ever fires, and its ReLU-call depth."""
     acts, y, depth = collect()
     sd = acts.std(0)
     alive = sd > 1e-6
     z = (acts - acts.mean(0)) / np.where(alive, sd, 1)
-    profiles = np.stack([z[y == c].mean(0) for c in range(10)], 1)[alive]
-    depth = depth[alive]
+    return np.stack([z[y == c].mean(0) for c in range(10)], 1)[alive], depth[alive], alive
+
+
+def stage_of(depth: np.ndarray) -> np.ndarray:
+    """ReLU-call depth -> stage index: 0 stem, 1-4 layer1..layer4 (4 ReLU calls each), 5 outputs."""
+    return np.where(depth == 0, 0, np.minimum((depth - 1) // 4 + 1, 5))
+
+
+def main():
+    profiles, depth, alive = selectivity()
     print(f"{alive.sum()} units mapped ({(depth < depth.max()).sum()} channels + {(depth == depth.max()).sum()} outputs), "
           f"{(~alive).sum()} never fire")
 
