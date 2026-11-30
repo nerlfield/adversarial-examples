@@ -166,3 +166,5 @@ data/imagenette/
 data/resnet18_imagenette_acts.npz
 data/brainmap_any_*.npz
 data/circuit_map_*.npz
+data/atlas_attr_*.npz
+data/atlas_layout_*.npz
