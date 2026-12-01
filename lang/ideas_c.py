@@ -1360,3 +1360,49 @@ def spread(X, A, space, eot, alpha):
             cur = (cur * 131 + x + 1) & 0x7FFFFFFFFFFF
             plen += 1
     return bits
+
+
+# 44. REVERSE LEARNING IN DREAMS (Crick & Mitchison 1983): every 20k chars the learner dreams text from its own
+#     model and UNLEARNS a little of what it dreamed (anti-Hebbian), weakening associations it produces more
+#     often than reality confirms.
+@njit(cache=True)
+def unlearn(X, A, w_neg):
+    N, O, DAY, DREAM = len(X), 5, 20000, 4000
+    T = np.zeros((O + 1, S, A), np.float32)
+    tot = np.zeros((O + 1, S), np.float32)
+    uniq = np.zeros((O + 1, S), np.float32)
+    slots = np.zeros(O + 1, np.int64)
+    bits = np.zeros(N)
+    p = np.zeros(A)
+    np.random.seed(12)
+    buf = np.zeros(DREAM + 16, np.uint8)
+    for i in range(N):
+        for o in range(O + 1):
+            slots[o] = ctx_slot(X, i, o, 179)
+        wb_blend(T, tot, uniq, slots, O, A, p)
+        x = X[i]
+        bits[i] = safe_bits(p[x])
+        for o in range(O + 1):
+            upd(T, tot, uniq, o, slots[o], x, 1.0)
+        if (i + 1) % DAY == 0 and i > 16:
+            for k in range(16):
+                buf[k] = X[i - 15 + k]
+            for j in range(16, DREAM + 16):
+                for o in range(O + 1):
+                    slots[o] = ctx_slot(buf, j, o, 179)
+                wb_blend(T, tot, uniq, slots, O, A, p)
+                r = np.random.rand()
+                acc = 0.0
+                y = A - 1
+                for a in range(A):
+                    acc += p[a]
+                    if acc >= r:
+                        y = a
+                        break
+                buf[j] = y
+                for o in range(2, O + 1):
+                    s = slots[o]
+                    if T[o, s, y] > w_neg:  # never erase a memory completely
+                        T[o, s, y] -= w_neg
+                        tot[o, s] -= w_neg
+    return bits

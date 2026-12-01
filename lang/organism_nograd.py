@@ -728,6 +728,20 @@ def run_sleep(H, n0, n1, A, eot, space, gC, gE, gb, eta, seed):
                 cur = (cur * 131 + x + 1) & 0x7FFFFFFFFFFF
 
 
+@njit(cache=True)
+def run_unlearn(H, k0, k1, cT, ctot, cuq, ctag):
+    """Reverse learning (Crick & Mitchison): for every char of a dream written at H[k0:k1], weaken that
+    char in the context memory of orders 2..O, never below one sighting."""
+    for n in range(k0, k1):
+        y = H[n]
+        for o in range(2, O + 1):
+            h = hctx(H, n, o, 1)
+            s = ORD_OFF[o] + (h & ((1 << ORD_BITS[o]) - 1))
+            if ctag[s] == tagof(h) and cT[s, y] > 1:
+                cT[s, y] -= 1
+                ctot[s] -= 1
+
+
 # ------------------------------------------------------------------------------------------- class
 class Organism:
     def __init__(self, alphabet="", capacity=1 << 26, cortex=False, sleep_every=1 << 16):
@@ -851,6 +865,7 @@ class Organism:
                 if self.sleep_every and self._since_sleep >= self.sleep_every:
                     run_sleep(self.H, max(0, self.n - self.sleep_every), self.n, self.A, self.eot, self.space,
                               self.gC, self.gE, self.gb, 0.03, self.n)
+                    self._dream_and_unlearn()
                     self._since_sleep = 0
                 continue
             prev = self.H[n0 - 1] if n0 > 0 else self.eot
@@ -870,6 +885,17 @@ class Organism:
             self.n += len(part)
         self.seen_chars += len(ids)
         return np.concatenate(bits) if bits else np.zeros(0)
+
+    def _dream_and_unlearn(self, length=3000):
+        """Dream from the current model (temperature 1) and unlearn the dream from context memory."""
+        dream = self.write("", length, temperature=1.0, seed=self.n, one_story=False, working_memory=False)
+        ids = self.encode(dream)
+        pre = self.H[max(0, self.n - 16):self.n].copy()
+        k = self.n + len(pre)
+        self.H[self.n:k] = pre
+        self.H[k:k + len(ids)] = ids
+        run_unlearn(self.H, k, k + len(ids), self.cT, self.ctot, self.cuq, self.ctag)
+        self.H[self.n:k + len(ids)] = 0
 
     def teach(self, text, repeats=3):
         """Learn a fact the way people do: say it to yourself a few times. The first reading is scored
