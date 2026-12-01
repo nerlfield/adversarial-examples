@@ -1274,3 +1274,89 @@ def automata(X, A, P, Q):
                 W[dead] = 1.0 / P
             W /= W.sum()
     return bits
+
+
+# 43. SPREADING ACTIVATION: a semantic network learned across stories: for each word, which word most often
+#     appears later in the same story. Words of the current story activate their strongest associates, and
+#     those expected-but-not-yet-said words become extra witnesses of the jury.
+@njit(cache=True)
+def spread(X, A, space, eot, alpha):
+    N, NWIT = len(X), 6
+    VB = 1 << 18
+    assoc = np.zeros(VB, np.int64)      # strongest associate (word hash) of a word slot
+    assoc_c = np.zeros(VB, np.float32)
+    pair_c = np.zeros(1 << 22, np.float32)
+    T = np.zeros((NWIT, S, A), np.float32)
+    tot = np.zeros((NWIT, S), np.float32)
+    P2 = np.zeros((S, A), np.float32)
+    t2 = np.zeros(S, np.float32)
+    bits = np.zeros(N)
+    p = np.zeros(A)
+    lp = np.zeros(A)
+    story = np.zeros(24, np.int64)
+    ns = 0
+    w = np.zeros(3, np.int64)
+    cur = np.int64(0)
+    plen = 0
+    slots = np.zeros(NWIT, np.int64)
+    for i in range(N):
+        a0 = assoc[(story[ns - 1] * 0x9E3779B1 >> 7) & (VB - 1)] if ns > 0 else 0
+        a1 = assoc[(story[ns - 2] * 0x9E3779B1 >> 7) & (VB - 1)] if ns > 1 else 0
+        a2 = assoc[(story[0] * 0x9E3779B1 >> 7) & (VB - 1)] if ns > 0 else 0
+        clues = (w[0] * 7 + 1, w[1] * 7 + 2, (story[ns - 1] if ns > 0 else 0) * 7 + 3, a0 * 7 + 4, a1 * 7 + 5, a2 * 7 + 6)
+        hp = ((cur * 2654435761 + 99) ^ ((cur >> 13) * 0x9E3779B1)) & 0x7FFFFFFFFFFF
+        sp_ = ((hp ^ (hp >> 17)) * 0x2545F491) & MASK
+        n0 = t2[sp_]
+        for a in range(A):
+            lp[a] = np.log((P2[sp_, a] + 0.05) / (n0 + 0.05 * A))
+        for j in range(NWIT):
+            h = (((clues[j] + 3) * 1000003) ^ (cur * 2654435761 + j)) & 0x7FFFFFFFFFFF
+            s = ((h ^ (h >> 17)) * 0x2545F491) & MASK
+            slots[j] = s
+            n = tot[j, s]
+            if n > 0:
+                for a in range(A):
+                    prior = (P2[sp_, a] + 0.05) / (n0 + 0.05 * A)
+                    pj = (T[j, s, a] + 4.0 * prior) / (n + 4.0)
+                    lp[a] += alpha * (np.log(pj) - np.log(prior))
+        best = lp.max()
+        z = 0.0
+        for a in range(A):
+            p[a] = np.exp(lp[a] - best)
+            z += p[a]
+        for a in range(A):
+            p[a] = 0.995 * p[a] / z + 0.005 / A
+        x = X[i]
+        bits[i] = safe_bits(p[x])
+        P2[sp_, x] += 1
+        t2[sp_] += 1
+        for j in range(NWIT):
+            T[j, slots[j], x] += 1
+            tot[j, slots[j]] += 1
+        if x == eot:
+            ns = 0
+            w[:] = 0
+            cur = 0
+            plen = 0
+        elif x == space:
+            if cur != 0:
+                if plen >= 4:
+                    for k in range(ns):  # every earlier story word now "predicts" this one
+                        u = story[k]
+                        key = ((u * 1000003 + cur) * 0x2545F491) & 0x7FFFFFFFFFFF
+                        pi = (key ^ (key >> 19)) & ((1 << 22) - 1)
+                        pair_c[pi] += 1
+                        ui = (u * 0x9E3779B1 >> 7) & (VB - 1)
+                        if pair_c[pi] > assoc_c[ui] and cur != u:
+                            assoc_c[ui] = pair_c[pi]
+                            assoc[ui] = cur
+                    if ns < 24:
+                        story[ns] = cur
+                        ns += 1
+                w[2], w[1], w[0] = w[1], w[0], cur
+            cur = 0
+            plen = 0
+        else:
+            cur = (cur * 131 + x + 1) & 0x7FFFFFFFFFFF
+            plen += 1
+    return bits
