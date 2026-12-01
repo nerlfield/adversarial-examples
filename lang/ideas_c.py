@@ -847,3 +847,65 @@ def jury8(X, A, space, eot, alpha):
             plen += 1
             l2, l1 = l1, x + 1
     return bits
+
+
+@njit(cache=True)
+def vote_core(X, A, keyfn_id, chars_vowel, space):
+    """Shared confidence-vote learner: base orders 0..2 + up to 3 extra keyed contexts mixed by confidence."""
+    N, O, NK = len(X), 2, 3
+    T = np.zeros((O + 1, S, A), np.float32)
+    tot = np.zeros((O + 1, S), np.float32)
+    uniq = np.zeros((O + 1, S), np.float32)
+    K = np.zeros((NK, S, A), np.float32)
+    kt = np.zeros((NK, S), np.float32)
+    ku = np.zeros((NK, S), np.float32)
+    slots = np.zeros(O + 1, np.int64)
+    ks = np.zeros(NK, np.int64)
+    bits = np.zeros(N)
+    p = np.zeros(A)
+    shape = np.int64(0)
+    for i in range(N):
+        for o in range(O + 1):
+            slots[o] = ctx_slot(X, i, o, 137)
+        c1 = X[i - 1] if i > 0 else 255
+        for k in range(NK):
+            if keyfn_id == 0:  # bag of the last 3+k chars (order-free) + last char
+                L = 3 + k
+                bag = np.int64(0)
+                for j in range(1, L + 1):
+                    c = X[i - j] if i - j >= 0 else 255
+                    bag += (np.int64(c) * 0x9E3779B1 + 7) ** 2 & 0xFFFFFFFF
+                key = (bag * 131 + c1) * 7 + k
+            else:  # vowel/consonant skeleton of the current word, with the last 0..2 real chars
+                key = shape * 7 + k
+                for j in range(1, k + 1):
+                    c = X[i - j] if i - j >= 0 else 255
+                    key = key * 257 + c
+            h = (key * 2654435761 + 12345) & 0x7FFFFFFFFFFF
+            ks[k] = ((h ^ (h >> 17)) * 0x2545F491) & MASK
+        wb_blend(T, tot, uniq, slots, O, A, p)
+        q = np.zeros(A)
+        conf = 0.0
+        for k in range(NK):
+            s = ks[k]
+            n = kt[k, s]
+            if n > 0:
+                c = n / (n + ku[k, s] + 2.0)
+                for a in range(A):
+                    q[a] += c * K[k, s, a] / n
+                conf += c
+        if conf > 0:
+            lam = conf / (conf + 1.0)
+            for a in range(A):
+                p[a] = (1 - lam) * p[a] + lam * q[a] / conf
+        x = X[i]
+        bits[i] = safe_bits(p[x])
+        for o in range(O + 1):
+            upd(T, tot, uniq, o, slots[o], x, 1.0)
+        for k in range(NK):
+            upd(K, kt, ku, k, ks[k], x, 1.0)
+        if x == space:
+            shape = 0
+        else:
+            shape = (shape * 3 + (2 if chars_vowel[x] else 1)) & 0xFFFFFFFFF
+    return bits
