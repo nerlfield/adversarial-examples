@@ -1130,3 +1130,78 @@ def origins(X, A, K, alpha):
             C[k, x, c] += 1
             ck[k, c] += 1
     return bits
+
+
+# 41. HIERARCHICAL SEGMENTATION: chunks cut by char-level surprise (as in 37), then the stream of chunks is
+#     cut into phrases wherever the next chunk was surprising given the previous chunk. Contexts: last phrase,
+#     last chunks, partial chunk.
+@njit(cache=True)
+def infant2(X, A, thr, thr2):
+    N, O = len(X), 3
+    NO = O + 1
+    T = np.zeros((NO, S, A), np.float32)
+    tot = np.zeros((NO, S), np.float32)
+    uniq = np.zeros((NO, S), np.float32)
+    NK = 4
+    K = np.zeros((NK, S, A), np.float32)
+    kt = np.zeros((NK, S), np.float32)
+    ku = np.zeros((NK, S), np.float32)
+    CB2 = 1 << 20
+    cbig = np.zeros(CB2, np.float32)  # count of (prev chunk -> chunk) transitions
+    cuni = np.zeros(CB2, np.float32)  # count of prev chunk
+    slots = np.zeros(NO, np.int64)
+    ks = np.zeros(NK, np.int64)
+    bits = np.zeros(N)
+    p = np.zeros(A)
+    ch = np.zeros(3, np.int64)
+    ph = np.zeros(2, np.int64)
+    curph = np.int64(0)
+    cur = np.int64(0)
+    for i in range(N):
+        for o in range(NO):
+            slots[o] = ctx_slot(X, i, o, 167)
+        keys = (ch[0] * 7 + 1, (ch[1] * 1000003 + ch[0]) * 7 + 2, (ph[0] * 1000003 + curph) * 7 + 3,
+                (curph * 1000003 + ch[0]) * 7 + 4)
+        for k in range(NK):
+            h = (((keys[k] + 9) * 1000003) ^ (cur * 2654435761 + k)) & 0x7FFFFFFFFFFF
+            ks[k] = ((h ^ (h >> 17)) * 0x2545F491) & MASK
+        wb_blend(T, tot, uniq, slots, O, A, p)
+        x = X[i]
+        surprise = -np.log2(max(p[x], 1e-9))
+        q = np.zeros(A)
+        conf = 0.0
+        for k in range(NK):
+            s = ks[k]
+            n = kt[k, s]
+            if n > 0:
+                c = n / (n + ku[k, s] + 2.0)
+                for a in range(A):
+                    q[a] += c * K[k, s, a] / n
+                conf += c
+        if conf > 0:
+            lam = conf / (conf + 1.0)
+            for a in range(A):
+                p[a] = (1 - lam) * p[a] + lam * q[a] / conf
+        bits[i] = safe_bits(p[x])
+        for o in range(NO):
+            upd(T, tot, uniq, o, slots[o], x, 1.0)
+        for k in range(NK):
+            upd(K, kt, ku, k, ks[k], x, 1.0)
+        if surprise > thr and cur != 0:
+            # chunk ends: how surprising was this chunk after the previous one?
+            hb = ((ch[0] * 1000003 + cur) * 0x2545F491) & 0x7FFFFFFFFFFF
+            bi = (hb ^ (hb >> 17)) & (CB2 - 1)
+            ui = ((ch[0] * 0x9E3779B1) ^ ((ch[0] * 0x9E3779B1) >> 17)) & (CB2 - 1)
+            pc = (cbig[bi] + 0.1) / (cuni[ui] + 1.0)
+            cbig[bi] += 1
+            cuni[ui] += 1
+            if -np.log2(pc) > thr2:
+                ph[1] = ph[0]
+                ph[0] = curph
+                curph = 0
+            curph = (curph * 1000003 + cur) & 0x7FFFFFFFFFFF
+            ch[2], ch[1], ch[0] = ch[1], ch[0], cur
+            cur = np.int64(x + 1)
+        else:
+            cur = (cur * 131 + x + 1) & 0x7FFFFFFFFFFF
+    return bits
