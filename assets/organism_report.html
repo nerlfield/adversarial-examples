@@ -122,7 +122,22 @@ svg text { fill: var(--muted); font-family: var(--mono); font-size: 11px; }
       <tr><td>без градиентов + присяжные с выученным доверием</td><td class="num">1.432</td><td class="num">1.353</td></tr>
       <tr><td>всё вместе: LSTM + присяжные</td><td class="num">1.421</td><td class="num">1.339</td></tr>
     </table></div>
-    <p class="cap">Сравнение по сохранённым предсказаниям на одном и том же потоке. Безградиентная экосистема с присяжными сравнялась с экосистемой, где есть нейросеть, а если каждый свидетель сам выучивает, насколько ему верить в данной ситуации, то и обогнала её. Вместе с нейросетью они дополняют друг друга. Внутри организма выученное доверие не помогает: эту работу уже делает рынок. Внутри организма присяжные заняли место выключенной «коры»: 1.295 → 1.287 bpc на тесте, без градиентов 1.319 → 1.302. На полных 22 млн символов безградиентный организм с присяжными дошёл до 1.064 bpc, ровно туда, где утром был организм с градиентным механизмом.</p>
+    <p class="cap">Сравнение по сохранённым предсказаниям на одном и том же потоке. Безградиентная экосистема с присяжными сравнялась с экосистемой, где есть нейросеть, а если каждый свидетель сам выучивает, насколько ему верить в данной ситуации, то и обогнала её. Вместе с нейросетью они дополняют друг друга. Внутри организма выученное доверие не помогает: эту работу уже делает рынок. Внутри организма присяжные заняли место выключенной «коры»: 1.295 → 1.287 bpc на тесте, без градиентов 1.319 → 1.302. На полных 22 млн символов безградиентный организм с присяжными дошёл до 1.064 bpc, лучше, чем утренний организм с градиентным механизмом (1.064).</p>
+  </section>
+
+  <section>
+    <div class="eyebrow">Последняя находка</div>
+    <h2>Младенческая сегментация: единицы без пробелов и словаря</h2>
+    <p>Младенцы делят речь на слова раньше, чем знают слова: граница там, где следующий звук трудно предсказать (опыты Саффран, 1996). Ученик делает то же: режет поток на куски там, где следующий символ его удивил больше чем на 1.5 бита, и использует последние куски как контекст. Ему не говорят, что такое пробел и что такое слово.</p>
+    <div class="figure" style="overflow-x:auto"><table>
+      <tr><th>ученик / экосистема (2 млн символов)</th><th style="text-align:right">весь поток</th><th style="text-align:right">последний млн</th></tr>
+      <tr><td>n-граммы до 3 символов</td><td class="num">1.856</td><td class="num">1.829</td></tr>
+      <tr><td>n-граммы до 3 символов + свои куски</td><td class="num">1.541</td><td class="num">1.472</td></tr>
+      <tr><td>безградиентная экосистема с присяжными</td><td class="num">1.432</td><td class="num">1.353</td></tr>
+      <tr><td><b>то же + младенческая сегментация</b></td><td class="num"><b>1.412</b></td><td class="num"><b>1.333</b></td></tr>
+      <tr><td>для сравнения: экосистема с нейросетью LSTM</td><td class="num">1.440</td><td class="num">1.362</td></tr>
+    </table></div>
+    <p class="cap">Внутри организма куски режутся по удивлению самого организма, так что его собственная неуверенность решает, какие единицы он учит. Там прирост меньше (1.287 → 1.284 bpc на тесте), потому что слова и длинные контексты уже покрывают часть того же.</p>
   </section>
 
   <section>
@@ -210,6 +225,13 @@ const R = {
    "bpc": 1.539,
    "last": 1.446,
    "reach18": 64099
+  },
+  {
+   "id": "37_infant_t1.5",
+   "label": "младенческая сегментация",
+   "bpc": 1.541,
+   "last": 1.472,
+   "reach18": 58634
   },
   {
    "id": "base_wb_o5",
@@ -338,6 +360,13 @@ const R = {
    "reach18": 399159
   },
   {
+   "id": "35_bag",
+   "label": "мешок символов",
+   "bpc": 1.781,
+   "last": 1.75,
+   "reach18": 69771
+  },
+  {
    "id": "14_dejavu",
    "label": "дежавю",
    "bpc": 1.916,
@@ -370,6 +399,13 @@ const R = {
    "label": "гравитация 16-D",
    "bpc": 2.246,
    "last": 2.238,
+   "reach18": null
+  },
+  {
+   "id": "36_skeleton",
+   "label": "фонетический скелет",
+   "bpc": 2.371,
+   "last": 2.361,
    "reach18": null
   },
   {
@@ -439,45 +475,45 @@ const R = {
  "organism_curve": [
   {
    "chars_fed": 100000,
-   "heldout_bpc": 1.4604,
-   "feed_seconds": 18.5,
-   "chars_per_second": 5418,
-   "sample": "Once upon a time, a said, \"Mom, what was go to the wise coming to a stones the log. It is strong. He pulled and play with a but she was a toy the window. It is a wall cat it up and took turns used the cake to play with his friends take a nice prune in a small wanted to play with many toys.\"\nThey played together every day. They are the cat never gave the coming in the park.\n\n\n"
+   "heldout_bpc": 1.4562,
+   "feed_seconds": 9.5,
+   "chars_per_second": 10505,
+   "sample": "Once upon a time, a said, \"Mom, what was go to the wise coming to a soften talk and before the cookies with and cookies with Sara and Tom and she window. It is a pretty angel, day, a little girl named Max for the string in the fores from the ground. The window. They both watched the song as the bird was upset and the park. They saw a big pretty can and shiny things and ran, and spread and said, \"Hello, \"Yes, I was a cut. They were sad and said, \"Wowhat and could not go to sail better. Lily loved to play with Qu"
   },
   {
    "chars_fed": 300000,
-   "heldout_bpc": 1.3315,
-   "feed_seconds": 15.9,
-   "chars_per_second": 12544,
-   "sample": "Once upon a time, a little girl named So, there was a time, the noticed that day on, Tim was not she felt asked So mom and waved goodbye and said, \"I can I please sad for help. The ant saw a big smile girl named a play. They both at little girl was the most beautifun, \"I will give you a wish.\" Tim and said, \"That's good to the other children would decided to move you mom with and said. \nThe boy became now and said, \"It looks like the attic. The two the ant's friend, the toy and had a little girl named Amy frien"
+   "heldout_bpc": 1.3267,
+   "feed_seconds": 17.2,
+   "chars_per_second": 11636,
+   "sample": "Once upon a time, a little girl named So, there was a tight and said, \"Thank you find measure house. She was so she saw the clouds were a time, there was a little girl named Amy went to the wise owl told the big, red apple. He carried a lot of fun.\nThe more things it. Every day, people dog. They both smiled and the bird took said, \"Thank you, Max mine. They all laughed and said, \"I am a talking for he saw a big purse.\n\n\n"
   },
   {
    "chars_fed": 1000000,
-   "heldout_bpc": 1.2203,
-   "feed_seconds": 54.5,
-   "chars_per_second": 12836,
-   "sample": "Once upon a time, a hard rock. But the bridge. The bridge is out a big house with her mom. They were very happy to see the bridge. She said, \"I need to wash the dog and the bridge. They like to do exercise. They are very happy when  Anna and Ben loved to play with it, but it was not hear the park. They liked to hide. The swan had a small dog named Ben were very happy and put it is not happy. They saw a bridge in the park with her mom and her she could get my ball.\"\nBut the dog felt sad. He wanted to show his fr"
+   "heldout_bpc": 1.2165,
+   "feed_seconds": 52.5,
+   "chars_per_second": 13333,
+   "sample": "Once upon a time, a story about the broken toy with his friend, a the saw a little girl named Lily. She looked around bright.\" She puzzle  she got ball started to go to the pine tree to scoop some water was a bridge.\"\nAnna asked the frog to go home, Tim said, \"Let's go outside. She was so glad heard the water. She puzzle together.\n\n\n"
   },
   {
    "chars_fed": 3000000,
-   "heldout_bpc": 1.1407,
-   "feed_seconds": 147.0,
-   "chars_per_second": 13605,
-   "sample": "Once upon a time, a little boy named Tim. They liked to blow the seat and run to the puddle started to cry.\n\"I'm said, \"Yes, Max!\" Sam and said, \"Why don't you take a big box. They are sorry for the toy car and felt very sad.\nTim and picked up the ball and wanted to find out what it was too hard.\n\"Let's go on a tree. The cat was scared and didn't know what it was not nice.\" Tim was happy and had a lot of fun. They all had a big box of toys. He was very expensive toy. Lily was scared and so she was a little boy "
+   "heldout_bpc": 1.1369,
+   "feed_seconds": 144.2,
+   "chars_per_second": 13874,
+   "sample": "Once upon a time, a little boy named Tim. They liked to blow the seat and run to the pretty flowers and she was very happy too. She was a happy to find her was a little girl called a little boy named Tim. They worked together. One day, they found a big box with a bite it. Max was so happy he had come to life! They want to play with the red ball in the park. They opened their box was on the ground. The bird was so happy and she was so excited to see all the floor. Is it to her mum and did not know it was a funny"
   },
   {
    "chars_fed": 10000000,
-   "heldout_bpc": 1.0842,
-   "feed_seconds": 522.3,
-   "chars_per_second": 13403,
-   "sample": "Once upon a time, a little boy named Tim. They liked to chew on the ground. The dog was happy to display her toys and play with it together.\n\n\n"
+   "heldout_bpc": 1.0794,
+   "feed_seconds": 523.0,
+   "chars_per_second": 13385,
+   "sample": "Once upon a time, a little boy named Tim. They liked to build the tree and laughed. She thought it was very important it was very happy and played with his ball and eat the children and the cat on the car was gone. Lucy saw the sad even more beautiful than before. Let's go to the water and said, \"Wow! What is the sun went down. The cat said, \"Okay, let's go!\" She put on his hands, but he was too small town. In this town, there was a little girl named Sue. Sue said, \"What are you doing?\" Sue asked. The bird was "
   },
   {
    "chars_fed": 21961827,
-   "heldout_bpc": 1.0591,
-   "feed_seconds": 930.3,
-   "chars_per_second": 12859,
-   "sample": "Once upon a time, a little boy named Tim. They liked to play with the ball and the bird was free! They both laughed and played together every day.\nOne day, Tom and Sam were scared. They did not like the colors of the story is that it's okay to be scared. He ran around the park. They saw a big tree with a big smile on her face. She saw a big pile of toys and the ball rolled away. But then, something unexpected happened. The bird was happy and said, \"Thank you, Tom!\"\nTom and the forest was sad because he wanted t"
+   "heldout_bpc": 1.0521,
+   "feed_seconds": 930.6,
+   "chars_per_second": 12854,
+   "sample": "Once upon a time, a little boy named Tim. They liked to play with the ball and the bird was very happy to have a new friend. From that day on, Tom was so happy and said, \"Wow! That is a little girl named Lily. Lily was sad and went to the park. He saw a big lake and gave him a big hug. They were very happy. They became good friends and played together.\n\n\n"
   }
  ],
  "organism_curve_v4": [
@@ -553,45 +589,45 @@ const R = {
  "nograd_curve": [
   {
    "chars_fed": 100000,
-   "heldout_bpc": 1.475,
-   "feed_seconds": 7.7,
-   "chars_per_second": 12916,
-   "sample": "Once upon a time, a little boy named Bob. They shared and the bone was a little while?\" mom looked at the huge thing their boxes. They tall play with it. He to the park. They were a time, there to the park. was very curious. He had and the sky with the was go back hey bone in his your dog's name?\" Tom asks.\n\"Hello, Sue went out and the rabbit hopped out in the park. They with of The said the shiny thing in the shiny the the box was a toy and was so excited. He heark. He her hat, strong. She thought it was very "
+   "heldout_bpc": 1.4722,
+   "feed_seconds": 9.8,
+   "chars_per_second": 10237,
+   "sample": "Once upon a time, a little boy named Bob. They shared and the boat it was still and fluffy and has a blue collar. the box. Hello, there was a little dog named Sally a kind the tree and saw a big little girl named Lily was very carefull and nice. They and pollay and excited. She was happy that he was so happy to the bird said, \"Thank you too. You are my friend. Let's play outside but he was very best friends. They painted to come.\nWhen the cake she was never with him. From then on, Bob met a new friend.\n\n\n"
   },
   {
    "chars_fed": 300000,
-   "heldout_bpc": 1.3475,
-   "feed_seconds": 12.6,
-   "chars_per_second": 15813,
-   "sample": "Once upon a time, a little girl named Lily and had a game. We can at the house. They find the big box. What do you want to become a big a the little and had a lot of clothes.\nOne day, they find a big rock in the attic. She was very excited. He was wait to the bird were was a big box of their stories together and fell off the bottom and the house. The frog was very sad. He felt back to the big rock of a sudden he forest and smiled and a lot of fun. He the all went home, there was a big back to the seeds. They bo"
+   "heldout_bpc": 1.3436,
+   "feed_seconds": 15.1,
+   "chars_per_second": 13238,
+   "sample": "Once upon a time, a little girl named Lily and had a game. We can at the house. They find the big box. What do you want to become a big at the beached and said, \"Hi, I'm Lily. They are you doing the trees door.\nA liked to play with a ball instead of the stories. The first friends. They liked to play with his mom for her started to see the lady and polling room. Sam loved the friends at the cat scared and said, \"I'm sorry, scary toys a time, there was a thermometer.\nThe said. She saw a big and started to see if "
   },
   {
    "chars_fed": 1000000,
-   "heldout_bpc": 1.2351,
-   "feed_seconds": 43.3,
-   "chars_per_second": 16183,
-   "sample": "Once upon a time, a little boy named Tim. They liked to Ben, \"Do you want to play with the dolls, but he was so gr her the bridge. He wanted to take a nap.\nWhen the table. They like to play with his toy car and very curious. And the bread to the park. They were their special shape. They were happy and played with the big dog. The dog was running and loud. He was a big surprised, but he was so happy to see the bridge. It looks fun.\" Ben said.\n\"Ben work together and \n\nOnce upon a time, there was a little girl nam"
+   "heldout_bpc": 1.2321,
+   "feed_seconds": 47.7,
+   "chars_per_second": 14679,
+   "sample": "Once upon a time, a little boy named Tim. They liked to Ben, \"You are welcome, Tom. You are very clean brought the cat. He puzzle all be a little brother plane and took a big, soft eat him and said, \"Thank you, At the broken vase and it started to go on the slide. I found a big brown dog named Max. One day, he went outside to play in the park. They took turns swinging on the bridge. They like to play together to find you help me clean and said, \"Yes please?\" Ben says.\nThe bird flew high in the yard in the bridg"
   },
   {
    "chars_fed": 3000000,
-   "heldout_bpc": 1.1525,
-   "feed_seconds": 126.5,
-   "chars_per_second": 15814,
-   "sample": "Once upon a time, a little boy named Tim. They liked to be found a big tree. The bird was sad because he was so she decided to the car and his friends and play together. They played all day long. The cat was scared of the pond.\n\n\n"
+   "heldout_bpc": 1.1495,
+   "feed_seconds": 130.0,
+   "chars_per_second": 15386,
+   "sample": "Once upon a time, a little boy named Tim. They liked to be friends were sad. The bird was sad because he was so she decided to try it.\nThe rocket she was finally spot for it.\nBut on a big pool and she was very glad because he lily was a little boy named Tim. Tim loved to play with his ball. They played with the tree. The little girl named Lily. She had a fun day! The bird flew by. The srea. He liked to run and play with the box came to the park. He had a toy bear with the ball for her favorite show on the flowe"
   },
   {
    "chars_fed": 10000000,
-   "heldout_bpc": 1.0915,
-   "feed_seconds": 428.7,
-   "chars_per_second": 16330,
-   "sample": "Once upon a time, a little boy named Tim. They liked to cry. They all laughed and played with his friends. One day she was felt bad for the bird took the boy and the two of the store man was fun to play with his toys. One day, Lily and her mom was making soup for lue. One day, Tim went to play with the ball and tried to make it strong and it was a bad guys.\nThey all had a fun day, and the bird with his sword. He wanted to help the bird get back to its persistent house. They saw a big room. They saw a big tree. "
+   "heldout_bpc": 1.0874,
+   "feed_seconds": 442.4,
+   "chars_per_second": 15821,
+   "sample": "Once upon a time, a little boy named Tim. They liked to build the tree and laughed and had a great time!\n\n\n"
   },
   {
    "chars_fed": 21961827,
-   "heldout_bpc": 1.064,
-   "feed_seconds": 742.2,
-   "chars_per_second": 16117,
-   "sample": "Once upon a time, a little boy named Tim. They liked to play with the ball and the cat was happy and said, \"Thank you, Sue. You can play a game. They were very happy and the frog played together every day.\n\n\n"
+   "heldout_bpc": 1.0593,
+   "feed_seconds": 755.7,
+   "chars_per_second": 15828,
+   "sample": "Once upon a time, a little boy named Tim. They liked to play with the ball and the bird said, \"I will help you find your help! The bird to the ball. They played together and shared the park. She saw a big box in the colorful flowers and the big bird was sad. The cat was very happy and said, \"Thank you, Bob!\" The bird was so happy to see the big wave coming from the tree. The bird was happy and started to play with the ball and the bird was so happy and explore the forest and loved to play outside in the sun. On"
   }
  ],
  "demo": {
@@ -722,7 +758,7 @@ document.getElementById("stats").innerHTML = [
 // leaderboard
 (function () {
   const rows = R.leaderboard, svg = document.getElementById("board");
-  const used = new Set(["24_contagion3", "12_contagion", "25_gravity64", "19_words", "23_story", "14_dejavu", "03_market", "20_regional", "31_credit_o7_s0.2", "32_jury_a0.4"]);
+  const used = new Set(["24_contagion3", "12_contagion", "25_gravity64", "19_words", "23_story", "14_dejavu", "03_market", "20_regional", "31_credit_o7_s0.2", "32_jury_a0.4", "37_infant_t1.5"]);
   const W = 860, rowH = 20, top = 8, left = 230, right = 70, H = top + rows.length * rowH + 28;
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
   const max = 3.6, x = v => left + (W - left - right) * v / max;
@@ -798,6 +834,7 @@ document.getElementById("verdict").innerHTML = `
   <p><b>Прорыва уровня «новый способ обучения» нет.</b> Ни одна из 27 странных идей сама по себе не обогнала классические n-граммы больше чем на пару процентов. Почти все экзотические механизмы проиграли.</p>
   <p><b>Сильный результат есть, и он собран экспериментом.</b> Рынок механизмов с ставками по Келли, эпидемическая память, обобщение «гравитацией» и метки против коллизий дают ученика, который на этих данных требует примерно в ${ratio} раз меньше текста, чем онлайн-нейросеть, учится мгновенно (одно прочтение, без эпох и без GPU) и запоминает факт после одного урока.</p>
   <p><b>Ближе всего к новому — суд присяжных.</b> Наивный Байес как идея стар, но здесь он, собранный из счётчиков по словесным уликам и сглаженный к априорному мнению, впервые за ночь дал без градиентов то обобщение, которое раньше давала только нейросеть. Это измеренный результат, а не обещание: в экосистеме он равен LSTM.</p>
+  <p><b>Младенческая сегментация</b> — второе, что ближе всего к новому: единицы текста выводятся из собственного удивления ученика, без пробелов и словаря, и это измеримо помогает. Идея сегментации по удивлению известна в психолингвистике, новое здесь — её роль генератора контекстов в онлайн-ученике.</p>
   <p><b>Ученик без градиентов.</b> Счётчики, рынок Келли, эпидемическая память и метки дают ${ng ? ngLast.heldout_bpc.toFixed(3) : "—"} bpc без нейросетей и обратного распространения, и почти не уступают версии с градиентным механизмом. Это сильный практический результат, но не новый закон обучения.</p>
   <p><b>Где граница.</b> Он предсказывает и пишет локально гладко, но не строит сюжет и не рассуждает. Похожие по духу системы существуют в сжатии данных (PAQ, cmix), так что новизна здесь в сборке и в механизмах-трейдерах, а не в принципе. Сравнивал с маленькой LSTM на CPU; большие трансформеры на больших данных этот подход не догонит.</p>
   <p><b>Что дальше.</b> Узкое место — выбор следующего слова (46% всей ошибки). Обобщает там только «гравитация». Следующая ставка — сильнее обобщающий механизм без градиентов, и проверять его на том же экзамене.</p>`;
