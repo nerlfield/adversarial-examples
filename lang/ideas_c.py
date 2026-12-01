@@ -1205,3 +1205,72 @@ def infant2(X, A, thr, thr2):
         else:
             cur = (cur * 131 + x + 1) & 0x7FFFFFFFFFFF
     return bits
+
+
+# 42. EVOLVING AUTOMATA: a population of random finite-state machines (256 states each). Each machine reads
+#     the text, moves between its states and counts what follows in each state: its state is its own private
+#     definition of "context". Machines bet in a Kelly market; every 100k chars the poorest are replaced by
+#     mutants of the richest (a few transitions rewired, memory reset).
+@njit(cache=True)
+def automata(X, A, P, Q):
+    N = len(X)
+    np.random.seed(11)
+    tr = np.random.randint(0, Q, size=(P, Q, A)).astype(np.int32)
+    # half of the machines are seeded as "last-2-chars"-like machines to start from something sensible
+    for m in range(P // 2):
+        for q in range(Q):
+            for a in range(A):
+                tr[m, q, a] = (q * 7 + a * 13 + m) % Q
+    em = np.zeros((P, Q, A), np.float32)
+    et = np.zeros((P, Q), np.float32)
+    st = np.zeros(P, np.int32)
+    W = np.ones(P) / P
+    fit = np.zeros(P)
+    T2 = np.zeros((S, A), np.float32)
+    t2 = np.zeros(S, np.float32)
+    bits = np.zeros(N)
+    pm = np.zeros((P, A))
+    p = np.zeros(A)
+    for i in range(N):
+        s2 = ctx_slot(X, i, 2, 173)
+        n2 = t2[s2]
+        for m in range(P):
+            q = st[m]
+            n = et[m, q]
+            for a in range(A):
+                b = (T2[s2, a] + 1.0 / A) / (n2 + 1.0)
+                pm[m, a] = (em[m, q, a] + 2.0 * b) / (n + 2.0)
+        for a in range(A):
+            v = 0.0
+            for m in range(P):
+                v += W[m] * pm[m, a]
+            p[a] = v
+        x = X[i]
+        bits[i] = safe_bits(p[x])
+        for m in range(P):
+            W[m] *= (pm[m, x] / p[x]) ** 0.5
+            fit[m] = 0.99998 * fit[m] + np.log(pm[m, x])
+        W /= W.sum()
+        W = 0.98 * W + 0.02 / P
+        T2[s2, x] += 1
+        t2[s2] += 1
+        for m in range(P):
+            q = st[m]
+            em[m, q, x] += 1
+            et[m, q] += 1
+            st[m] = tr[m, q, x]
+        if (i + 1) % 100000 == 0:
+            order = np.argsort(fit)
+            for d in range(P // 4):
+                dead = order[d]
+                par = order[P - 1 - np.random.randint(0, P // 4)]
+                tr[dead] = tr[par]
+                for r in range(Q * A // 50):
+                    tr[dead, np.random.randint(0, Q), np.random.randint(0, A)] = np.random.randint(0, Q)
+                em[dead] = em[par]
+                et[dead] = et[par]
+                st[dead] = st[par]
+                fit[dead] = fit[par]
+                W[dead] = 1.0 / P
+            W /= W.sum()
+    return bits
