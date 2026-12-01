@@ -1032,3 +1032,58 @@ def jury_chunks(X, A, thr, alpha):
         else:
             cur = (cur * 131 + x + 1) & 0x7FFFFFFFFFFF
     return bits
+
+
+# 39. MEMORY OF EXCEPTIONS: short contexts give the rule; a long-context record is created only where the
+#     learner was confidently wrong (top guess > 50% and it missed). Memory grows from its own failures.
+@njit(cache=True)
+def exceptions(X, A, L):
+    N, O = len(X), 3
+    T = np.zeros((O + 1, S, A), np.float32)
+    tot = np.zeros((O + 1, S), np.float32)
+    uniq = np.zeros((O + 1, S), np.float32)
+    E = np.zeros((S, A), np.float32)
+    et = np.zeros(S, np.float32)
+    eu = np.zeros(S, np.float32)
+    live = np.zeros(S, np.bool_)
+    trust = np.ones((2, 2))
+    slots = np.zeros(O + 1, np.int64)
+    bits = np.zeros(N)
+    p = np.zeros(A)
+    for i in range(N):
+        for o in range(O + 1):
+            slots[o] = ctx_slot(X, i, o, 151)
+        wb_blend(T, tot, uniq, slots, O, A, p)
+        top = 0
+        for a in range(A):
+            if p[a] > p[top]:
+                top = a
+        conf_top = p[top]
+        es = ctx_slot(X, i, L, 157)
+        used = False
+        if live[es] and et[es] > 0:
+            used = True
+            c = trust[0, 0] / (trust[0, 0] + trust[0, 1])
+            for a in range(A):
+                p[a] = (1 - c) * p[a] + c * E[es, a] / et[es]
+        x = X[i]
+        bits[i] = safe_bits(p[x])
+        if used:
+            best = 0
+            for a in range(A):
+                if E[es, a] > E[es, best]:
+                    best = a
+            trust[0, 0 if best == x else 1] += 1
+        for o in range(O + 1):
+            upd(T, tot, uniq, o, slots[o], x, 1.0)
+        if live[es]:
+            if E[es, x] == 0:
+                eu[es] += 1
+            E[es, x] += 1
+            et[es] += 1
+        elif conf_top > 0.5 and top != x:  # a confident mistake: remember the exception
+            live[es] = True
+            E[es, x] = 1
+            et[es] = 1
+            eu[es] = 1
+    return bits
