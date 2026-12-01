@@ -75,7 +75,7 @@ def wb_add(T, tot, uq, s, A, p):
 
 @njit(cache=True)
 def predict(H, n, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, fT, ftot, flast, sT, stot, suq,
-            gC, gE, gb, hist, mok, P, slots, wsl, fsl, ssl, gsl, decay, uni, ctag, wtag, stag, tg):
+            gC, gE, gb, hist, mok, P, slots, wsl, fsl, ssl, gsl, decay, uni, ctag, wtag, stag, tg, ccr, chainx):
     """Fill P[NT, A] with each trader's distribution for the char at position n."""
     us = 0.0
     for a in range(A):
@@ -92,8 +92,15 @@ def predict(H, n, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, fT, ft
     for a in range(A):
         P[0, a] = uni[a] / us
     for o in range(top + 1):
-        if ctag[slots[o]] == tg[o]:
-            wb_add(cT, ctot, cuq, slots[o], A, P[0])
+        s = slots[o]
+        for a in range(A):
+            chainx[o, a] = P[0, a]  # the parent's distribution before this context speaks
+        if ctag[s] == tg[o] and ctot[s] > 0:
+            # credit rating: trust in this context over its parent, learned from its own track record
+            c = ccr[s] if ccr[s] >= 0 else ctot[s] / (ctot[s] + cuq[s])
+            cn = ctot[s]
+            for a in range(A):
+                P[0, a] = c * cT[s, a] / cn + (1 - c) * P[0, a]
     # shared low-order distribution (orders 0..2), used as fallback by other traders
     base = np.empty(A)
     for a in range(A):
@@ -391,7 +398,7 @@ def claim(tags, T, tot, uq, s, t):
 
 @njit(cache=True)
 def run_feed(H, n0, n1, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, fT, ftot, flast, sT, stot,
-             suq, gC, gE, gb, hist, mok, ctag, wtag, stag, mh, mt, W, uni, decay, ext, record=True):
+             suq, gC, gE, gb, hist, mok, ctag, wtag, stag, mh, mt, ccr, W, uni, decay, ext, record=True):
     """Predict-then-learn over H[n0:n1]. Returns bits per char (prequential)."""
     P = np.zeros((NT, A))
     Q = np.zeros((7, A))
@@ -402,12 +409,13 @@ def run_feed(H, n0, n1, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, 
     ssl = np.zeros(6, np.int64)
     gsl = np.zeros(NGF, np.int64)
     tg = np.zeros(O + 10, np.uint16)
+    chainx = np.zeros((O + 1, A))
     pc = np.zeros(A)
     bits = np.zeros(n1 - n0)
     eta = 0.03
     for n in range(n0, n1):
         g = predict(H, n, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, fT, ftot, flast, sT, stot,
-                    suq, gC, gE, gb, hist, mok, P, slots, wsl, fsl, ssl, gsl, decay, uni, ctag, wtag, stag, tg)
+                    suq, gC, gE, gb, hist, mok, P, slots, wsl, fsl, ssl, gsl, decay, uni, ctag, wtag, stag, tg, ccr, chainx)
         for a in range(A):  # negative ext = no cortex: the slot echoes the context memory
             P[6, a] = 0.97 * ext[n - n0, a] + 0.03 * P[0, a] if ext[n - n0, 0] >= 0 else P[0, a]
         rows = market_mix(P, W, H, n, A, p, Q, rs[R_MLEN] if rs[R_MPTR] >= 0 else 0)
@@ -422,13 +430,26 @@ def run_feed(H, n0, n1, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, 
         for o in range(O + 1):
             if o == 0 or (cseen[slots[o]] >= 1 and ctag[slots[o]] == tg[o]):
                 top = o
+        for o in range(top + 1):
+            s = slots[o]
+            if ctag[s] == tg[o] and ctot[s] > 0:
+                cn = ctot[s]
+                wbc = cn / (cn + cuq[s])
+                c = ccr[s] if ccr[s] >= 0 else wbc
+                po = cT[s, x] / cn
+                pp = chainx[o, x]
+                nc = c * po / (c * po + (1 - c) * pp + 1e-12)
+                ccr[s] = 0.8 * nc + 0.2 * wbc
         for o in range(O + 1):
             if ctag[slots[o]] != tg[o]:
                 if cseen[slots[o]] > 0 and ctot[slots[o]] >= 2.0:
                     continue  # slot owned by another context
                 cseen[slots[o]] = 0
             if o <= top + 1 or ctot[slots[o]] < 2.0:
+                fresh = ctag[slots[o]] != tg[o]
                 if claim(ctag, cT, ctot, cuq, slots[o], tg[o]):
+                    if fresh:
+                        ccr[slots[o]] = -1.0
                     cseen[slots[o]] += 1
                     if o <= top + 1:
                         wb_upd(cT, ctot, cuq, slots[o], x, 1.0)
@@ -466,7 +487,7 @@ def run_feed(H, n0, n1, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, 
 
 @njit(cache=True)
 def step_dist(H, n, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, fT, ftot, flast, sT, stot, suq,
-              gC, gE, gb, hist, mok, ctag, wtag, stag, mh, mt, W, uni, decay, ext_row, p):
+              gC, gE, gb, hist, mok, ctag, wtag, stag, mh, mt, ccr, W, uni, decay, ext_row, p):
     """Market distribution for the char at position n (no learning)."""
     P = np.zeros((NT, A))
     Q = np.zeros((7, A))
@@ -476,9 +497,10 @@ def step_dist(H, n, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, fT, 
     ssl = np.zeros(6, np.int64)
     gsl = np.zeros(NGF, np.int64)
     tg = np.zeros(O + 10, np.uint16)
+    chainx = np.zeros((O + 1, A))
     flast_copy = flast  # contagion decay is lazy and idempotent; reading is safe
     predict(H, n, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, fT, ftot, flast_copy, sT, stot, suq,
-            gC, gE, gb, hist, mok, P, slots, wsl, fsl, ssl, gsl, decay, uni, ctag, wtag, stag, tg)
+            gC, gE, gb, hist, mok, P, slots, wsl, fsl, ssl, gsl, decay, uni, ctag, wtag, stag, tg, ccr, chainx)
     for a in range(A):
         P[6, a] = 0.97 * ext_row[a] + 0.03 * P[0, a] if ext_row[0] >= 0 else P[0, a]
     market_mix(P, W, H, n, A, p, Q, rs[R_MLEN] if rs[R_MPTR] >= 0 else 0)
@@ -582,6 +604,7 @@ class Organism:
         nslots = int(ORD_OFF[-1])
         self.cT = np.zeros((nslots, A), np.uint8)
         self.ctag = np.zeros(nslots, np.uint16)
+        self.ccr = np.full(nslots, -1.0, np.float32)
         self.ctot = np.zeros(nslots, np.float32)
         self.cuq = np.zeros(nslots, np.float32)
         self.cseen = np.zeros(nslots, np.float32)
@@ -660,7 +683,7 @@ class Organism:
     def _state(self):
         return (self.cT, self.ctot, self.cuq, self.cseen, self.wT, self.wtot, self.wuq, self.fT, self.ftot,
                 self.flast, self.sT, self.stot, self.suq, self.gC, self.gE, self.gb, self.hist, self.mok,
-                self.ctag, self.wtag, self.stag, self.mh, self.mt)
+                self.ctag, self.wtag, self.stag, self.mh, self.mt, self.ccr)
 
     # learning
     def feed(self, text, chunk=None, learn_cortex=True):
@@ -781,7 +804,7 @@ class Organism:
 
     # persistence
     FIELDS = ["cT", "ctot", "cuq", "cseen", "wT", "wtot", "wuq", "fT", "ftot", "flast", "sT", "stot", "suq",
-              "gC", "gE", "gb", "hist", "mok", "ctag", "wtag", "stag", "mh", "mt", "W", "uni", "decay", "rs"]
+              "gC", "gE", "gb", "hist", "mok", "ctag", "wtag", "stag", "mh", "mt", "ccr", "W", "uni", "decay", "rs"]
 
     def save(self, path):
         import torch

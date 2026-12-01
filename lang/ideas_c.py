@@ -554,3 +554,53 @@ def morph(X, A, space):
             cur = (cur * 131 + x + 1) & 0x7FFFFFFFFFFF
             l3, l2, l1 = l2, l1, x + 1
     return bits
+
+
+# 31. CREDIT RATING: every context keeps a credit score = how much it is trusted over its parent (the
+#     shorter context). The score is updated by Bayes on its own track record: did it predict the actual
+#     char better than the parent? Replaces the fixed Witten-Bell escape formula with a learned one.
+@njit(cache=True)
+def credit(X, A, maxo, share):
+    N = len(X)
+    T = np.zeros((maxo + 1, S, A), np.float32)
+    tot = np.zeros((maxo + 1, S), np.float32)
+    uniq = np.zeros((maxo + 1, S), np.float32)
+    cr = np.full((maxo + 1, S), -1.0, np.float32)
+    slots = np.zeros(maxo + 1, np.int64)
+    bits = np.zeros(N)
+    chain = np.zeros((maxo + 2, A))
+    own = np.zeros(A)
+    for i in range(N):
+        for a in range(A):
+            chain[0, a] = 1.0 / A
+        for o in range(maxo + 1):
+            s = ctx_slot(X, i, o, 131)
+            slots[o] = s
+            n = tot[o, s]
+            if n <= 0:
+                for a in range(A):
+                    chain[o + 1, a] = chain[o, a]
+                continue
+            c = cr[o, s]
+            if c < 0:  # first opinion of a context: start from Witten-Bell
+                c = n / (n + uniq[o, s])
+            for a in range(A):
+                chain[o + 1, a] = c * T[o, s, a] / n + (1 - c) * chain[o, a]
+        x = X[i]
+        bits[i] = safe_bits(chain[maxo + 1, x])
+        for o in range(maxo + 1):
+            s = slots[o]
+            n = tot[o, s]
+            if n > 0:
+                c = cr[o, s]
+                if c < 0:
+                    c = n / (n + uniq[o, s])
+                po = T[o, s, x] / n
+                pp = chain[o, x]
+                nc = c * po / (c * po + (1 - c) * pp + 1e-12)
+                cr[o, s] = (1 - share) * nc + share * (n / (n + uniq[o, s]))
+            if T[o, s, x] == 0:
+                uniq[o, s] += 1
+            T[o, s, x] += 1
+            tot[o, s] += 1
+    return bits

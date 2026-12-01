@@ -86,6 +86,7 @@ svg text { fill: var(--muted); font-family: var(--mono); font-size: 11px; }
           <li><b>Гравитация.</b> Контекст как центр масс частиц его кусочков, поэтому невиданный контекст всё равно попадает в осмысленное место. Единственный обобщающий механизм; во сне прокручивает недавнее.</li>
           <li><b>Слова, память истории, дежавю.</b> Слабы поодиночке, но полезны на рынке.</li>
           <li><b>Метапознание.</b> Калибровка «как часто я прав, когда уверен на 30%».</li>
+          <li><b>Кредитный рейтинг контекстов</b> (найден под утро). Каждый контекст сам выучивает, насколько ему доверять больше, чем более короткому, по своей истории ставок. Это заменяет фиксированную формулу Witten-Bell: n-граммы 0..7 улучшаются с 1.632 до 1.539 bpc, лучше любой прежней базы. В организме прирост мал (1.298 → 1.295), потому что рынок уже компенсировал часть этой ошибки.</li>
         </ul>
       </div>
       <div style="display:flex;flex-direction:column;gap:8px">
@@ -186,6 +187,13 @@ const R = {
    "bpc": 1.516,
    "last": 1.433,
    "reach18": 58659
+  },
+  {
+   "id": "31_credit_o7_s0.2",
+   "label": "кредитный рейтинг контекстов",
+   "bpc": 1.539,
+   "last": 1.446,
+   "reach18": 64099
   },
   {
    "id": "base_wb_o5",
@@ -684,7 +692,7 @@ document.getElementById("stats").innerHTML = [
 // leaderboard
 (function () {
   const rows = R.leaderboard, svg = document.getElementById("board");
-  const used = new Set(["24_contagion3", "12_contagion", "25_gravity64", "19_words", "23_story", "14_dejavu", "03_market", "20_regional"]);
+  const used = new Set(["24_contagion3", "12_contagion", "25_gravity64", "19_words", "23_story", "14_dejavu", "03_market", "20_regional", "31_credit_o7_s0.2"]);
   const W = 860, rowH = 20, top = 8, left = 230, right = 70, H = top + rows.length * rowH + 28;
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
   const max = 3.6, x = v => left + (W - left - right) * v / max;
