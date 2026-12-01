@@ -3,9 +3,10 @@ sys.path.insert(0, __file__.rsplit("/", 1)[0])
 from bench import load, run  # noqa: E402
 import ideas_a as ia  # noqa: E402
 import ideas_b as ib  # noqa: E402
+import ideas_c as ic  # noqa: E402
 
 _, _, CH = load(1000)
-SP, DOT = CH.index(" "), CH.index(".")
+SP, DOT, EOT = CH.index(" "), CH.index("."), CH.index("\x01")
 IDEAS = {
     "01_ant": (ia.ant, "pheromone trails with evaporation"),
     "02_immune": (ia.immune, "clonal selection, 4 antibodies per context, affinity maturation"),
@@ -26,6 +27,12 @@ IDEAS = {
     "17_rhythm": (lambda X, A: ib.rhythm(X, A, SP, DOT), "clocks: position in word/sentence"),
     "18_ebbinghaus": (ib.ebbinghaus, "forgetting curve + spacing bonus"),
     "19_words": (lambda X, A: ib.words(X, A, SP), "previous words + partial word contexts"),
+    "21_wordclass": (lambda X, A: ib.wordclass(X, A, SP, 64), "word roles clustered by what follows them"),
+    "22_cross": (ic.cross, "contexts with one blurred position (cross-reactive antibodies)"),
+    "23_story": (lambda X, A: ic.story(X, A, SP, EOT), "words of this story shape spelling of the next"),
+    "24_contagion3": (lambda X, A: ic.contagion3(X, A, EOT), "three infection speeds as traders, fast one reset per story"),
+    "25_gravity64": (lambda X, A: ic.gravity64(X, A, SP), "64-D particles, context = centre of mass of its pieces"),
+    "26_wordskip": (lambda X, A: ic.wordskip(X, A, SP), "story templates: word contexts with one word blurred"),
     "20_regional": (ia.market_regional, "traders' wealth local to previous char"),
 }
 if __name__ == "__main__":

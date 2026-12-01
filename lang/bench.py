@@ -34,7 +34,8 @@ def metrics(bits):
     for a, b in WINDOWS:
         if b <= len(bits):
             out[f"bpc_{a // 1000}k-{b // 1000}k"] = float(bits[a:b].mean())
-    mov = np.convolve(bits, np.ones(20_000) / 20_000, mode="valid")
+    c = np.concatenate([[0.0], np.cumsum(bits)])
+    mov = (c[20_000:] - c[:-20_000]) / 20_000
     for thr in (2.5, 2.0, 1.8, 1.6):
         hit = np.flatnonzero(mov <= thr)
         out[f"reach_{thr}"] = int(hit[0] + 20_000) if len(hit) else None

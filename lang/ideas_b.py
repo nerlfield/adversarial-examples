@@ -431,3 +431,82 @@ def words(X, A, space):
 
 
 # 20. REGIONAL MARKETS: (see ideas_a.market_regional) wealth of traders is local to the previous char.
+
+
+# 21. SOCIAL ROLES: a word is known by the company it keeps. Words get a role (class) from what follows
+#     them, re-clustered every 100k chars; contexts made of the roles of the last two words generalize
+#     "the cat sat" to "the dog sat" before "the dog" was ever seen with "sat".
+@njit(cache=True)
+def wordclass(X, A, space, K):
+    N, O, NB, VW = len(X), 5, 64, 1 << 16
+    NO = O + 1 + 4
+    T = np.zeros((NO, S, A), np.float32)
+    tot = np.zeros((NO, S), np.float32)
+    uniq = np.zeros((NO, S), np.float32)
+    sig = np.zeros((VW, NB), np.float32)
+    freq = np.zeros(VW, np.float32)
+    cls = np.zeros(VW, np.int64)
+    for v in range(VW):
+        cls[v] = v % K
+    slots = np.zeros(NO, np.int64)
+    bits = np.zeros(N)
+    p = np.zeros(A)
+    w1 = np.int64(0)
+    w2 = np.int64(0)
+    cur = np.int64(0)
+    np.random.seed(7)
+    for i in range(N):
+        for o in range(O + 1):
+            slots[o] = ctx_slot(X, i, o, 71)
+        c1, c2 = cls[w1 & (VW - 1)], cls[w2 & (VW - 1)]
+        keys = (w1 * 1000003 + 1, c1 * 7919 + 2, (c1 * 131 + c2) * 7919 + 3, (w1 * 1000003 + c2 * 31) + 4)
+        for j in range(4):
+            h = ((keys[j] * 1000003) ^ (cur * 2654435761 + j)) & 0x7FFFFFFFFFFF
+            slots[O + 1 + j] = ((h ^ (h >> 17)) * 0x2545F491) & MASK
+        wb_blend(T, tot, uniq, slots, NO - 1, A, p)
+        x = X[i]
+        bits[i] = safe_bits(p[x])
+        for o in range(NO):
+            upd(T, tot, uniq, o, slots[o], x, 1.0)
+        if x == space or x == 0:
+            if cur != 0:
+                v = cur & (VW - 1)
+                sig[w1 & (VW - 1), v % NB] += 1  # what follows w1
+                freq[v] += 1
+                w2 = w1
+                w1 = cur
+            cur = 0
+        else:
+            cur = (cur * 131 + x + 1) & 0x7FFFFFFFFFFF
+        if (i + 1) % 100000 == 0:
+            idx = np.flatnonzero(freq >= 3)
+            if len(idx) > K:
+                F = np.zeros((len(idx), NB))
+                for r in range(len(idx)):
+                    s = sig[idx[r]].sum()
+                    if s > 0:
+                        F[r] = sig[idx[r]] / s
+                C = F[np.random.choice(len(idx), K, replace=False)].copy()
+                lab = np.zeros(len(idx), np.int64)
+                for it in range(6):
+                    for r in range(len(idx)):
+                        bd, bc = 1e30, 0
+                        for k in range(K):
+                            d = 0.0
+                            for b in range(NB):
+                                t = F[r, b] - C[k, b]
+                                d += t * t
+                            if d < bd:
+                                bd, bc = d, k
+                        lab[r] = bc
+                    C[:] = 0
+                    cnt = np.zeros(K)
+                    for r in range(len(idx)):
+                        C[lab[r]] += F[r]
+                        cnt[lab[r]] += 1
+                    for k in range(K):
+                        if cnt[k] > 0:
+                            C[k] /= cnt[k]
+                for r in range(len(idx)):
+                    cls[idx[r]] = lab[r] + 1
+    return bits

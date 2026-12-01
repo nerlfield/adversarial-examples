@@ -2,7 +2,7 @@
 import numpy as np
 from numba import njit
 
-S_BITS = 18
+S_BITS = 20
 S = 1 << S_BITS
 MASK = S - 1
 FLOOR = 1e-6
