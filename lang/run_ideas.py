@@ -1,0 +1,37 @@
+import sys
+sys.path.insert(0, __file__.rsplit("/", 1)[0])
+from bench import load, run  # noqa: E402
+import ideas_a as ia  # noqa: E402
+import ideas_b as ib  # noqa: E402
+
+_, _, CH = load(1000)
+SP, DOT = CH.index(" "), CH.index(".")
+IDEAS = {
+    "01_ant": (ia.ant, "pheromone trails with evaporation"),
+    "02_immune": (ia.immune, "clonal selection, 4 antibodies per context, affinity maturation"),
+    "03_market": (ia.market, "Kelly-betting traders, wealth tax"),
+    "04_crystal": (ia.crystal, "contexts nucleate after 3 sightings"),
+    "05_hdc": (ia.hdc, "hyperdimensional prototypes, no tables"),
+    "06_sdm": (ia.sdm, "Kanerva sparse distributed memory"),
+    "07_reservoir": (ia.reservoir, "random recurrent net + LSH-bucket counts"),
+    "08_gravity": (ia.gravity, "particles pulled/pushed in 16-D"),
+    "09_sleep": (ia.sleep, "short contexts learn only in sleep replay"),
+    "10_dream": (ia.dream, "learns from its own dreams"),
+    "11_surprise": (ib.surprise, "write strength grows with surprise"),
+    "12_contagion": (ib.contagion, "fast-decaying infectious cache"),
+    "13_evolution": (ib.evolution, "evolving context masks (which past chars to look at)"),
+    "14_dejavu": (ib.dejavu, "history repeats: longest-match continuation"),
+    "15_quorum": (ib.quorum, "quorum of confident skip-pair bacteria"),
+    "16_species": (ib.species, "contexts in learned char-species space"),
+    "17_rhythm": (lambda X, A: ib.rhythm(X, A, SP, DOT), "clocks: position in word/sentence"),
+    "18_ebbinghaus": (ib.ebbinghaus, "forgetting curve + spacing bonus"),
+    "19_words": (lambda X, A: ib.words(X, A, SP), "previous words + partial word contexts"),
+    "20_regional": (ia.market_regional, "traders' wealth local to previous char"),
+}
+if __name__ == "__main__":
+    for name in sys.argv[1:]:
+        fn, note = IDEAS[name]
+        try:
+            run(name, fn, note=note)
+        except Exception as e:  # keep the overnight batch going
+            print(name, "FAILED", repr(e)[:300], flush=True)

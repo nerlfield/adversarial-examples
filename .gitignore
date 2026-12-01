@@ -169,3 +169,5 @@ data/circuit_map_*.npz
 data/atlas_attr_*.npz
 data/atlas_layout_*.npz
 data/neuro_modules_*.npz
+data/text/
+data/lang/
