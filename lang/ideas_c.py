@@ -1591,3 +1591,70 @@ def cast2(X, A, space, eot, letter):
                 cur[clen] = x
             clen += 1
     return bits
+
+
+# 46. STRUCTURE SENSE (echolocation done right): coarse structural state -- quote open or not, words since the
+#     last sentence end (bucketed), sentences so far in the story (bucketed) -- combined with the last 1-2 chars,
+#     voted by confidence on top of short exact contexts (not chained into them).
+@njit(cache=True)
+def structure(X, A, space, dot, quote, eot, letter):
+    N, O, NK = len(X), 2, 4
+    T = np.zeros((O + 1, S, A), np.float32)
+    tot = np.zeros((O + 1, S), np.float32)
+    uniq = np.zeros((O + 1, S), np.float32)
+    K = np.zeros((NK, S, A), np.float32)
+    kt = np.zeros((NK, S), np.float32)
+    ku = np.zeros((NK, S), np.float32)
+    slots = np.zeros(O + 1, np.int64)
+    ks = np.zeros(NK, np.int64)
+    bits = np.zeros(N)
+    p = np.zeros(A)
+    qopen, wsince, nsent, inword = 0, 0, 0, False
+    for i in range(N):
+        for o in range(O + 1):
+            slots[o] = ctx_slot(X, i, o, 191)
+        c1 = X[i - 1] if i > 0 else 255
+        c2 = X[i - 2] if i > 1 else 255
+        wb = min(wsince, 15)
+        sb = min(nsent, 7) if nsent < 8 else 8 + min((nsent - 8) // 4, 7)
+        keys = ((qopen * 16 + wb) * 256 + c1, ((qopen * 16 + wb) * 256 + c1) * 256 + c2,
+                (sb * 2 + qopen) * 256 + c1, ((sb * 16 + wb) * 2 + qopen) * 256 + c1)
+        for k in range(NK):
+            h = ((keys[k] + 1) * 2654435761 + k * 1000003) & 0x7FFFFFFFFFFF
+            ks[k] = ((h ^ (h >> 17)) * 0x2545F491) & MASK
+        wb_blend(T, tot, uniq, slots, O, A, p)
+        q = np.zeros(A)
+        conf = 0.0
+        for k in range(NK):
+            s = ks[k]
+            n = kt[k, s]
+            if n > 0:
+                c = n / (n + ku[k, s] + 2.0)
+                for a in range(A):
+                    q[a] += c * K[k, s, a] / n
+                conf += c
+        if conf > 0:
+            lam = conf / (conf + 1.0)
+            for a in range(A):
+                p[a] = (1 - lam) * p[a] + lam * q[a] / conf
+        x = X[i]
+        bits[i] = safe_bits(p[x])
+        for o in range(O + 1):
+            upd(T, tot, uniq, o, slots[o], x, 1.0)
+        for k in range(NK):
+            upd(K, kt, ku, k, ks[k], x, 1.0)
+        if x == eot:
+            qopen, wsince, nsent, inword = 0, 0, 0, False
+            continue
+        if x == quote:
+            qopen = 1 - qopen
+        if letter[x]:
+            if not inword:
+                wsince += 1
+            inword = True
+        else:
+            inword = False
+        if x == dot:
+            nsent += 1
+            wsince = 0
+    return bits

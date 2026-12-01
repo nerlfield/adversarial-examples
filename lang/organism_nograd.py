@@ -23,7 +23,8 @@ import numpy as np
 from numba import njit
 
 ACAP = 128            # alphabet capacity (ids); the last id is "unknown"
-NT = 9                # traders (6 = cortex or jury, 7 = infant chunks, 8 = cast list)
+NT = 10               # traders (6 = cortex or jury, 7 = infant chunks, 8 = cast list, 9 = structure sense)
+SB2, NSK = 20, 4       # structure tables
 MAXW, MAXL = 512, 24  # cast list: words per story, letters per word
 KB, NCH = 20, 3        # chunk tables
 CUT = 2.0              # bits of surprise at which the stream is cut into a new chunk
@@ -42,7 +43,8 @@ R_REC = 8             # 6 recent story words
 R_W3 = 14
 R_L1, R_L2, R_END = 15, 16, 17   # last two letters of the current word, ending of the previous word
 R_K0, R_K1, R_K2, R_KC = 18, 19, 20, 21  # last three self-found chunks and the current one
-NR = 22
+R_QO, R_WS, R_NS, R_IW = 22, 23, 24, 25  # quote open, words since sentence end, sentences in story, inside a word
+NR = 26
 JB = 20                # jury witness table bits
 NJ = 6                 # witnesses
 JALPHA = 0.4
@@ -400,6 +402,55 @@ def cast_learn(lex, lexlen, lexcnt, cs, cur, x, letter, ctrust, eot, A, space):
 
 
 @njit(cache=True)
+def structure_predict(H, n, rs, A, xT, xtot, xuq, xtag, xs, tgx, base, out):
+    """Structure sense: quote open?, words since the sentence ended, sentences in the story, with the last chars."""
+    c1 = H[n - 1] if n > 0 else 255
+    c2 = H[n - 2] if n > 1 else 255
+    qo, wb, ns = rs[R_QO], min(rs[R_WS], 15), rs[R_NS]
+    sb = min(ns, 7) if ns < 8 else 8 + min((ns - 8) // 4, 7)
+    keys = ((qo * 16 + wb) * 256 + c1, ((qo * 16 + wb) * 256 + c1) * 256 + c2,
+            (sb * 2 + qo) * 256 + c1, ((sb * 16 + wb) * 2 + qo) * 256 + c1)
+    q = np.zeros(A)
+    conf = 0.0
+    for k in range(NSK):
+        h = ((keys[k] + 1) * 2654435761 + k * 1000003) & 0x7FFFFFFFFFFF
+        h = ((h ^ (h >> 17)) * 0x2545F491) & 0x7FFFFFFFFFFF
+        s = k * (1 << SB2) + (h & ((1 << SB2) - 1))
+        xs[k] = s
+        tgx[k] = tagof(h)
+        m = xtot[s] if xtag[s] == tgx[k] else 0.0
+        if m > 0:
+            c = m / (m + xuq[s] + 2.0)
+            for a in range(A):
+                q[a] += c * xT[s, a] / m
+            conf += c
+    lam = conf / (conf + 1.0)
+    for a in range(A):
+        out[a] = (1 - lam) * base[a] + (lam * q[a] / conf if conf > 0 else 0.0)
+
+
+@njit(cache=True)
+def structure_advance(rs, x, eot, dot, quote, letter):
+    if x == eot:
+        rs[R_QO] = 0
+        rs[R_WS] = 0
+        rs[R_NS] = 0
+        rs[R_IW] = 0
+        return
+    if x == quote:
+        rs[R_QO] = 1 - rs[R_QO]
+    if letter[x]:
+        if rs[R_IW] == 0:
+            rs[R_WS] += 1
+        rs[R_IW] = 1
+    else:
+        rs[R_IW] = 0
+    if x == dot:
+        rs[R_NS] += 1
+        rs[R_WS] = 0
+
+
+@njit(cache=True)
 def market_mix(P, W, H, n, A, p, Q, mlen):
     """Exchange of exchanges. Linear exchanges (wealth-weighted average of traders): global, by previous char,
     by previous two chars, by length of the current deja-vu match. Plus one geometric exchange (traders'
@@ -611,7 +662,7 @@ def claim(tags, T, tot, uq, s, t):
 
 @njit(cache=True)
 def run_feed(H, n0, n1, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, fT, ftot, flast, sT, stot,
-             suq, gC, gE, gb, hist, mok, ctag, wtag, stag, mh, mt, ccr, jT, jtot, jcr, kT, ktot, kuq, ktag, lex, lexlen, lexcnt, cs, ccur, ctrust, letter, W, uni, decay, ext, record=True):
+             suq, gC, gE, gb, hist, mok, ctag, wtag, stag, mh, mt, ccr, jT, jtot, jcr, kT, ktot, kuq, ktag, lex, lexlen, lexcnt, cs, ccur, ctrust, letter, xT, xtot, xuq, xtag, dot, quote, W, uni, decay, ext, record=True):
     """Predict-then-learn over H[n0:n1]. Returns bits per char (prequential)."""
     P = np.zeros((NT, A))
     Q = np.zeros((8, A))
@@ -626,6 +677,8 @@ def run_feed(H, n0, n1, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, 
     js = np.zeros(NJ + 1, np.int64)
     ks = np.zeros(NCH, np.int64)
     tgk = np.zeros(NCH, np.uint16)
+    xs = np.zeros(NSK, np.int64)
+    tgx = np.zeros(NSK, np.uint16)
     pc = np.zeros(A)
     bits = np.zeros(n1 - n0)
     eta = 0.03
@@ -642,6 +695,7 @@ def run_feed(H, n0, n1, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, 
         at_word = cs[1] > 0 or not letter[prevc]
         cast_predict(lex, lexlen, lexcnt, cs[0], ccur, cs[1], at_word, ctrust, P[0], A, space, P[8])
         cs[2] = 1 if at_word else 0
+        structure_predict(H, n, rs, A, xT, xtot, xuq, xtag, xs, tgx, P[0], P[9])
         rows = market_mix(P, W, H, n, A, p, Q, rs[R_MLEN] if rs[R_MPTR] >= 0 else 0)
         c1 = H[n - 1] if n > 0 else A
         metacog(p, A, c1, mh, mt, pc)
@@ -711,6 +765,10 @@ def run_feed(H, n0, n1, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, 
                 wb_upd(kT, ktot, kuq, ks[k], x, 1.0)
         chunk_advance(rs, x, bits[n - n0])
         cast_learn(lex, lexlen, lexcnt, cs, ccur, x, letter, ctrust, eot, A, space)
+        for k in range(NSK):
+            if claim(xtag, xT, xtot, xuq, xs[k], tgx[k]):
+                wb_upd(xT, xtot, xuq, xs[k], x, 1.0)
+        structure_advance(rs, x, eot, dot, quote, letter)
         uni[x] += 1
         advance_running(H, n, x, rs, eot, space, hist, record)
     return bits
@@ -718,7 +776,7 @@ def run_feed(H, n0, n1, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, 
 
 @njit(cache=True)
 def step_dist(H, n, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, fT, ftot, flast, sT, stot, suq,
-              gC, gE, gb, hist, mok, ctag, wtag, stag, mh, mt, ccr, jT, jtot, jcr, kT, ktot, kuq, ktag, lex, lexlen, lexcnt, cs, ccur, ctrust, letter, W, uni, decay, ext_row, p):
+              gC, gE, gb, hist, mok, ctag, wtag, stag, mh, mt, ccr, jT, jtot, jcr, kT, ktot, kuq, ktag, lex, lexlen, lexcnt, cs, ccur, ctrust, letter, xT, xtot, xuq, xtag, dot, quote, W, uni, decay, ext_row, p):
     """Market distribution for the char at position n (no learning)."""
     P = np.zeros((NT, A))
     Q = np.zeros((8, A))
@@ -744,6 +802,9 @@ def step_dist(H, n, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, fT, 
     prevc = H[n - 1] if n > 0 else eot
     at_word = cs[1] > 0 or not letter[prevc]
     cast_predict(lex, lexlen, lexcnt, cs[0], ccur, cs[1], at_word, ctrust, P[0], A, space, P[8])
+    xs = np.zeros(NSK, np.int64)
+    tgx = np.zeros(NSK, np.uint16)
+    structure_predict(H, n, rs, A, xT, xtot, xuq, xtag, xs, tgx, P[0], P[9])
     market_mix(P, W, H, n, A, p, Q, rs[R_MLEN] if rs[R_MPTR] >= 0 else 0)
     pc = np.zeros(A)
     metacog(p, A, H[n - 1] if n > 0 else A, mh, mt, pc)
@@ -883,6 +944,10 @@ class Organism:
         self.jT = np.zeros(((NJ + 1) << JB, A), np.uint8)
         self.jtot = np.zeros((NJ + 1) << JB, np.float32)
         self.jcr = np.full((NJ + 1) << JB, 0.5, np.float32)
+        self.xT = np.zeros((NSK << SB2, A), np.uint8)
+        self.xtot = np.zeros(NSK << SB2, np.float32)
+        self.xuq = np.zeros(NSK << SB2, np.float32)
+        self.xtag = np.zeros(NSK << SB2, np.uint16)
         self.lex = np.zeros((MAXW, MAXL), np.int16)
         self.lexlen = np.zeros(MAXW, np.int64)
         self.lexcnt = np.zeros(MAXW, np.float64)
@@ -922,6 +987,9 @@ class Organism:
         return logits, state
 
     # alphabet
+    def _ci(self, c):
+        return self.chars.index(c) if c in self.chars else ACAP - 1
+
     def letter_mask(self):
         m = np.zeros(ACAP, np.bool_)
         for i, c in enumerate(self.chars):
@@ -958,7 +1026,8 @@ class Organism:
         return (self.cT, self.ctot, self.cuq, self.cseen, self.wT, self.wtot, self.wuq, self.fT, self.ftot,
                 self.flast, self.sT, self.stot, self.suq, self.gC, self.gE, self.gb, self.hist, self.mok,
                 self.ctag, self.wtag, self.stag, self.mh, self.mt, self.ccr, self.jT, self.jtot, self.jcr, self.kT, self.ktot, self.kuq, self.ktag,
-                self.lex, self.lexlen, self.lexcnt, self.cs, self.ccur, self.ctrust, self.letter_mask())
+                self.lex, self.lexlen, self.lexcnt, self.cs, self.ccur, self.ctrust, self.letter_mask(),
+                self.xT, self.xtot, self.xuq, self.xtag, self._ci('.'), self._ci('"'))
 
     # learning
     def feed(self, text, chunk=None, learn_cortex=True):
@@ -1079,6 +1148,7 @@ class Organism:
             st[i0:i0 + 6] = [lex, lexlen, lexcnt, cs, ccur, ctrust]
             for k, x in enumerate(ids):
                 cast_learn(lex, lexlen, lexcnt, cs, ccur, x, letter, ctrust, self.eot, self.A, self.space)
+                structure_advance(rs, x, self.eot, self._ci('.'), self._ci('"'), letter)
             for _ in range(length):
                 step_dist(self.H, n, rs, self.A, self.eot, self.space, *st, self.W, self.uni, self.decay, ext, p)
                 q = p[:-1] ** (1.0 / temperature)
@@ -1086,6 +1156,7 @@ class Organism:
                 self.H[n] = x
                 chunk_advance(rs, x, -np.log2(max(p[x], 1e-9)))
                 cast_learn(lex, lexlen, lexcnt, cs, ccur, x, letter, ctrust, self.eot, self.A, self.space)
+                structure_advance(rs, x, self.eot, self._ci('.'), self._ci('"'), letter)
                 if working_memory:
                     wm_learn(self.H, n, x, rs, fT, ftot, flast, self.decay)
                 advance_running(self.H, n, x, rs, self.eot, self.space, self.hist, False)
@@ -1101,7 +1172,7 @@ class Organism:
 
     # persistence
     FIELDS = ["cT", "ctot", "cuq", "cseen", "wT", "wtot", "wuq", "fT", "ftot", "flast", "sT", "stot", "suq",
-              "gC", "gE", "gb", "hist", "mok", "ctag", "wtag", "stag", "mh", "mt", "ccr", "jT", "jtot", "jcr", "kT", "ktot", "kuq", "ktag", "lex", "lexlen", "lexcnt", "cs", "ccur", "ctrust", "W", "uni", "decay", "rs"]
+              "gC", "gE", "gb", "hist", "mok", "ctag", "wtag", "stag", "mh", "mt", "ccr", "jT", "jtot", "jcr", "kT", "ktot", "kuq", "ktag", "lex", "lexlen", "lexcnt", "cs", "ccur", "ctrust", "xT", "xtot", "xuq", "xtag", "W", "uni", "decay", "rs"]
 
     def save(self, path):
         import torch

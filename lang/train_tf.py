@@ -58,9 +58,14 @@ class TF(nn.Module):
 
 
 model = TF()
+resume = "--resume" in sys.argv
+if resume and (OUT / "tf.pt").exists():
+    model.load_state_dict(torch.load(OUT / "tf.pt"))
 print("params", sum(p.numel() for p in model.parameters()), flush=True)
 opt = torch.optim.AdamW(model.parameters(), lr=1e-3, weight_decay=0.05)
 B, budget = 32, float(sys.argv[1]) if len(sys.argv) > 1 else 3000
+prev_log = json.loads((OUT / "tf_curve.json").read_text()) if resume and (OUT / "tf_curve.json").exists() else []
+step0 = prev_log[-1]["step"] if prev_log else 0
 steps_total = 100_000
 
 
@@ -84,12 +89,12 @@ def heldout_bits():
     return bits
 
 
-t0, step, log = time.time(), 0, []
+t0, step, log = time.time(), step0, prev_log
 while time.time() - t0 < budget:
     ix = torch.randint(0, len(tr) - T - 1, (B,))
     x = torch.stack([tr[i:i + T] for i in ix])
     y = torch.stack([tr[i + 1:i + T + 1] for i in ix])
-    lr = 1e-3 * min(1.0, (step + 1) / 500)
+    lr = 1e-3 * min(1.0, (step + 1) / 500) * (0.5 if step > 4000 else 1.0)
     for g in opt.param_groups:
         g["lr"] = lr
     loss = nn.functional.cross_entropy(model(x).reshape(-1, V), y.reshape(-1))
