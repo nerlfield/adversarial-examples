@@ -23,7 +23,9 @@ import numpy as np
 from numba import njit
 
 ACAP = 128            # alphabet capacity (ids); the last id is "unknown"
-NT = 7                # traders (6 = cortex, an online LSTM fed in from outside numba)
+NT = 8                # traders (6 = cortex or jury, 7 = infant chunks)
+KB, NCH = 20, 3        # chunk tables
+CUT = 2.0              # bits of surprise at which the stream is cut into a new chunk
 O = 8                 # crystal orders 0..O
 ORD_BITS = np.array([0, 7, 14, 20, 21, 21, 21, 21, 21])
 ORD_OFF = np.concatenate([[0], np.cumsum(1 << ORD_BITS)])
@@ -38,7 +40,8 @@ R_CUR, R_W1, R_W2, R_PLEN, R_NREC, R_STORY, R_MPTR, R_MLEN = range(8)
 R_REC = 8             # 6 recent story words
 R_W3 = 14
 R_L1, R_L2, R_END = 15, 16, 17   # last two letters of the current word, ending of the previous word
-NR = 18
+R_K0, R_K1, R_K2, R_KC = 18, 19, 20, 21  # last three self-found chunks and the current one
+NR = 22
 JB = 20                # jury witness table bits
 NJ = 6                 # witnesses
 JALPHA = 0.4
@@ -280,6 +283,41 @@ def jury_learn(jT, jtot, jcr, js, x):
 
 
 @njit(cache=True)
+def chunk_predict(rs, A, kT, ktot, kuq, ktag, ks, tgk, base, out):
+    """Infant segmentation: contexts are the last 1..3 chunks the organism cut for itself + the partial chunk."""
+    keys = (rs[R_K0] * 7 + 1, (rs[R_K1] * 1000003 + rs[R_K0]) * 7 + 2,
+            ((rs[R_K2] * 1000003 + rs[R_K1]) * 1000003 + rs[R_K0]) * 7 + 3)
+    q = np.zeros(A)
+    conf = 0.0
+    for k in range(NCH):
+        h = (((keys[k] + 9) * 1000003) ^ (rs[R_KC] * 2654435761 + k)) & 0x7FFFFFFFFFFF
+        h = ((h ^ (h >> 17)) * 0x2545F491) & 0x7FFFFFFFFFFF
+        s = k * (1 << KB) + (h & ((1 << KB) - 1))
+        ks[k] = s
+        tgk[k] = tagof(h)
+        m = ktot[s] if ktag[s] == tgk[k] else 0.0
+        if m > 0:
+            c = m / (m + kuq[s] + 2.0)
+            for a in range(A):
+                q[a] += c * kT[s, a] / m
+            conf += c
+    lam = conf / (conf + 1.0)
+    for a in range(A):
+        out[a] = (1 - lam) * base[a] + (lam * q[a] / conf if conf > 0 else 0.0)
+
+
+@njit(cache=True)
+def chunk_advance(rs, x, surprise):
+    if surprise > CUT and rs[R_KC] != 0:
+        rs[R_K2] = rs[R_K1]
+        rs[R_K1] = rs[R_K0]
+        rs[R_K0] = rs[R_KC]
+        rs[R_KC] = x + 1
+    else:
+        rs[R_KC] = (rs[R_KC] * 131 + x + 1) & 0x7FFFFFFFFFFF
+
+
+@njit(cache=True)
 def market_mix(P, W, H, n, A, p, Q, mlen):
     """Exchange of exchanges. Linear exchanges (wealth-weighted average of traders): global, by previous char,
     by previous two chars, by length of the current deja-vu match. Plus one geometric exchange (traders'
@@ -476,7 +514,7 @@ def claim(tags, T, tot, uq, s, t):
 
 @njit(cache=True)
 def run_feed(H, n0, n1, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, fT, ftot, flast, sT, stot,
-             suq, gC, gE, gb, hist, mok, ctag, wtag, stag, mh, mt, ccr, jT, jtot, jcr, W, uni, decay, ext, record=True):
+             suq, gC, gE, gb, hist, mok, ctag, wtag, stag, mh, mt, ccr, jT, jtot, jcr, kT, ktot, kuq, ktag, W, uni, decay, ext, record=True):
     """Predict-then-learn over H[n0:n1]. Returns bits per char (prequential)."""
     P = np.zeros((NT, A))
     Q = np.zeros((7, A))
@@ -489,6 +527,8 @@ def run_feed(H, n0, n1, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, 
     tg = np.zeros(O + 10, np.uint16)
     chainx = np.zeros((O + 1, A))
     js = np.zeros(NJ + 1, np.int64)
+    ks = np.zeros(NCH, np.int64)
+    tgk = np.zeros(NCH, np.uint16)
     pc = np.zeros(A)
     bits = np.zeros(n1 - n0)
     eta = 0.03
@@ -500,6 +540,7 @@ def run_feed(H, n0, n1, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, 
                 P[6, a] = 0.97 * ext[n - n0, a] + 0.03 * P[0, a]
         else:  # no cortex: slot 6 holds the jury of witnesses
             jury_predict(rs, A, jT, jtot, jcr, js, P[6])
+        chunk_predict(rs, A, kT, ktot, kuq, ktag, ks, tgk, P[0], P[7])
         rows = market_mix(P, W, H, n, A, p, Q, rs[R_MLEN] if rs[R_MPTR] >= 0 else 0)
         c1 = H[n - 1] if n > 0 else A
         metacog(p, A, c1, mh, mt, pc)
@@ -564,6 +605,10 @@ def run_feed(H, n0, n1, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, 
                 gC[gsl[f], d] = min(3.0, max(-3.0, v))
         if ext[n - n0, 0] < 0:
             jury_learn(jT, jtot, jcr, js, x)
+        for k in range(NCH):
+            if claim(ktag, kT, ktot, kuq, ks[k], tgk[k]):
+                wb_upd(kT, ktot, kuq, ks[k], x, 1.0)
+        chunk_advance(rs, x, bits[n - n0])
         uni[x] += 1
         advance_running(H, n, x, rs, eot, space, hist, record)
     return bits
@@ -571,7 +616,7 @@ def run_feed(H, n0, n1, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, 
 
 @njit(cache=True)
 def step_dist(H, n, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, fT, ftot, flast, sT, stot, suq,
-              gC, gE, gb, hist, mok, ctag, wtag, stag, mh, mt, ccr, jT, jtot, jcr, W, uni, decay, ext_row, p):
+              gC, gE, gb, hist, mok, ctag, wtag, stag, mh, mt, ccr, jT, jtot, jcr, kT, ktot, kuq, ktag, W, uni, decay, ext_row, p):
     """Market distribution for the char at position n (no learning)."""
     P = np.zeros((NT, A))
     Q = np.zeros((7, A))
@@ -591,6 +636,9 @@ def step_dist(H, n, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, fT, 
     else:
         js = np.zeros(NJ + 1, np.int64)
         jury_predict(rs, A, jT, jtot, jcr, js, P[6])
+    ks = np.zeros(NCH, np.int64)
+    tgk = np.zeros(NCH, np.uint16)
+    chunk_predict(rs, A, kT, ktot, kuq, ktag, ks, tgk, P[0], P[7])
     market_mix(P, W, H, n, A, p, Q, rs[R_MLEN] if rs[R_MPTR] >= 0 else 0)
     pc = np.zeros(A)
     metacog(p, A, H[n - 1] if n > 0 else A, mh, mt, pc)
@@ -716,6 +764,10 @@ class Organism:
         self.jT = np.zeros(((NJ + 1) << JB, A), np.uint8)
         self.jtot = np.zeros((NJ + 1) << JB, np.float32)
         self.jcr = np.full((NJ + 1) << JB, 0.5, np.float32)
+        self.kT = np.zeros((NCH << KB, A), np.uint8)
+        self.ktot = np.zeros(NCH << KB, np.float32)
+        self.kuq = np.zeros(NCH << KB, np.float32)
+        self.ktag = np.zeros(NCH << KB, np.uint16)
         self.mh = np.zeros((A + 1, 33))
         self.mt = np.zeros((A + 1, 33))
         self.W = np.ones((1 + (A + 1) + (A + 1) ** 2 + 32 + 1, NT)) / NT
@@ -774,7 +826,7 @@ class Organism:
     def _state(self):
         return (self.cT, self.ctot, self.cuq, self.cseen, self.wT, self.wtot, self.wuq, self.fT, self.ftot,
                 self.flast, self.sT, self.stot, self.suq, self.gC, self.gE, self.gb, self.hist, self.mok,
-                self.ctag, self.wtag, self.stag, self.mh, self.mt, self.ccr, self.jT, self.jtot, self.jcr)
+                self.ctag, self.wtag, self.stag, self.mh, self.mt, self.ccr, self.jT, self.jtot, self.jcr, self.kT, self.ktot, self.kuq, self.ktag)
 
     # learning
     def feed(self, text, chunk=None, learn_cortex=True):
@@ -880,6 +932,7 @@ class Organism:
                 q = p[:-1] ** (1.0 / temperature)
                 x = int(rng.choice(len(q), p=q / q.sum()))
                 self.H[n] = x
+                chunk_advance(rs, x, -np.log2(max(p[x], 1e-9)))
                 if working_memory:
                     wm_learn(self.H, n, x, rs, fT, ftot, flast, self.decay)
                 advance_running(self.H, n, x, rs, self.eot, self.space, self.hist, False)
@@ -895,7 +948,7 @@ class Organism:
 
     # persistence
     FIELDS = ["cT", "ctot", "cuq", "cseen", "wT", "wtot", "wuq", "fT", "ftot", "flast", "sT", "stot", "suq",
-              "gC", "gE", "gb", "hist", "mok", "ctag", "wtag", "stag", "mh", "mt", "ccr", "jT", "jtot", "jcr", "W", "uni", "decay", "rs"]
+              "gC", "gE", "gb", "hist", "mok", "ctag", "wtag", "stag", "mh", "mt", "ccr", "jT", "jtot", "jcr", "kT", "ktot", "kuq", "ktag", "W", "uni", "decay", "rs"]
 
     def save(self, path):
         import torch
