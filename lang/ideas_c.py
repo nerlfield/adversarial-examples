@@ -1087,3 +1087,46 @@ def exceptions(X, A, L):
             et[es] = 1
             eu[es] = 1
     return bits
+
+
+# 40. MEMORY OF ORIGINS (generative, time-reversed): for every char x remember what tends to stand k places
+#     before it. Predict by Bayes: p(x | past) ~ p(x) * prod_k p(past[k] | x, k)^alpha. The future char is the
+#     class and each past position an independent witness about it.
+@njit(cache=True)
+def origins(X, A, K, alpha):
+    N = len(X)
+    C = np.ones((K, A, A + 1), np.float32) * 0.1  # C[k, x, c]: char c stood k+1 before x
+    cx = np.ones(A, np.float32)
+    ck = np.ones((K, A + 1), np.float32)
+    T2 = np.zeros((S, A), np.float32)
+    t2 = np.zeros(S, np.float32)
+    bits = np.zeros(N)
+    lp = np.zeros(A)
+    p = np.zeros(A)
+    for i in range(N):
+        s2 = ctx_slot(X, i, 2, 163)
+        n2 = t2[s2]
+        for a in range(A):
+            prior = (T2[s2, a] + 1.0 * cx[a] / cx.sum()) / (n2 + 1.0)  # order-2 prior
+            lp[a] = np.log(prior)
+        for k in range(2, K):  # offsets beyond the order-2 prior
+            c = X[i - k - 1] if i - k - 1 >= 0 else A
+            for a in range(A):
+                lp[a] += alpha * (np.log(C[k, a, c] / (cx[a] + 0.1 * (A + 1))) - np.log(ck[k, c] / cx.sum()))
+        best = lp.max()
+        z = 0.0
+        for a in range(A):
+            p[a] = np.exp(lp[a] - best)
+            z += p[a]
+        for a in range(A):
+            p[a] = 0.995 * p[a] / z + 0.005 / A
+        x = X[i]
+        bits[i] = safe_bits(p[x])
+        T2[s2, x] += 1
+        t2[s2] += 1
+        cx[x] += 1
+        for k in range(K):
+            c = X[i - k - 1] if i - k - 1 >= 0 else A
+            C[k, x, c] += 1
+            ck[k, c] += 1
+    return bits
