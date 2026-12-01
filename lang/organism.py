@@ -329,7 +329,7 @@ def market_mix(P, W, H, n, A, p, Q, mlen):
     rows = (0, 1 + c1, A + 2 + c2 * (A + 1) + c1, A + 2 + (A + 1) ** 2 + min(mlen, 31))
     top = W.shape[0] - 1
     vs = 0.0
-    for m in range(5):
+    for m in range(6):
         vs += W[top, m]
     for a in range(A):
         p[a] = 0.0
@@ -344,6 +344,21 @@ def market_mix(P, W, H, n, A, p, Q, mlen):
                 v += W[r, t] * P[t, a]
             Q[m, a] = v / ws
             p[a] += W[top, m] / vs * Q[m, a]
+    # amplitude exchange: traders add square roots of probabilities, the result is squared (interference)
+    r = rows[1]
+    ws = 0.0
+    for t in range(NT):
+        ws += W[r, t]
+    z = 0.0
+    for a in range(A):
+        v = 0.0
+        for t in range(NT):
+            v += (W[r, t] / ws) * np.sqrt(P[t, a])
+        Q[5, a] = v * v
+        z += Q[5, a]
+    for a in range(A):
+        Q[5, a] = Q[5, a] / z * 0.999 + 0.001 / A
+        p[a] += W[top, 5] / vs * Q[5, a]
     for g in range(1):  # geometric exchange: (wallet row, sharpening); more variants did not pay off
         r = rows[1] if g != 1 else rows[2]
         sharp = 1.4 if g < 2 else 2.2
@@ -411,11 +426,11 @@ def metacog_learn(p, A, c1, x, mh, mt):
 def market_learn(P, W, rows, x, p, Q):
     top = W.shape[0] - 1
     vs = 0.0
-    for m in range(5):
+    for m in range(6):
         W[top, m] *= Q[m, x] / p[x]
         vs += W[top, m]
-    for m in range(5):
-        W[top, m] = 0.999 * W[top, m] / vs + 0.001 / 5
+    for m in range(6):
+        W[top, m] = 0.999 * W[top, m] / vs + 0.001 / 6
     for m in range(4):
         r = rows[m]
         s = 0.0
@@ -517,7 +532,7 @@ def run_feed(H, n0, n1, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, 
              suq, gC, gE, gb, hist, mok, ctag, wtag, stag, mh, mt, ccr, jT, jtot, jcr, kT, ktot, kuq, ktag, W, uni, decay, ext, record=True):
     """Predict-then-learn over H[n0:n1]. Returns bits per char (prequential)."""
     P = np.zeros((NT, A))
-    Q = np.zeros((7, A))
+    Q = np.zeros((8, A))
     p = np.zeros(A)
     slots = np.zeros(O + 1, np.int64)
     wsl = np.zeros(3, np.int64)
@@ -619,7 +634,7 @@ def step_dist(H, n, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, fT, 
               gC, gE, gb, hist, mok, ctag, wtag, stag, mh, mt, ccr, jT, jtot, jcr, kT, ktot, kuq, ktag, W, uni, decay, ext_row, p):
     """Market distribution for the char at position n (no learning)."""
     P = np.zeros((NT, A))
-    Q = np.zeros((7, A))
+    Q = np.zeros((8, A))
     slots = np.zeros(O + 1, np.int64)
     wsl = np.zeros(3, np.int64)
     fsl = np.zeros(NS * CO, np.int64)
