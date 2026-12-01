@@ -7,6 +7,7 @@ import ideas_c as ic  # noqa: E402
 
 _, _, CH = load(1000)
 SP, DOT, EOT = CH.index(" "), CH.index("."), CH.index("\x01")
+COMMA, QUOTE, NL = CH.index(","), CH.index('"'), CH.index("\n")
 IDEAS = {
     "01_ant": (ia.ant, "pheromone trails with evaporation"),
     "02_immune": (ia.immune, "clonal selection, 4 antibodies per context, affinity maturation"),
@@ -34,6 +35,10 @@ IDEAS = {
     "25_gravity64": (lambda X, A: ic.gravity64(X, A, SP), "64-D particles, context = centre of mass of its pieces"),
     "26_wordskip": (lambda X, A: ic.wordskip(X, A, SP), "story templates: word contexts with one word blurred"),
     "27_situation": (lambda X, A: ic.situation(X, A, SP, EOT), "analogy: MinHash of the story's recent word set"),
+    "28_commutation": (lambda X, A: ic.commutation(X, A, SP, EOT, True, 4.0), "commutation test: substitutable words share contexts"),
+    "28_nocommute": (lambda X, A: ic.commutation(X, A, SP, EOT, False, 4.0), "control: same learner without word classes"),
+    "29_echo": (lambda X, A: ic.echo(X, A, SP, DOT, COMMA, QUOTE, NL), "echolocation: distances to . , \" newline, open quote"),
+    "30_morph": (lambda X, A: ic.morph(X, A, SP), "ending of previous word + start of current word"),
     "20_regional": (ia.market_regional, "traders' wealth local to previous char"),
 }
 if __name__ == "__main__":

@@ -30,6 +30,7 @@ ORD_OFF = np.concatenate([[0], np.cumsum(1 << ORD_BITS)])
 WB, SB, GB = 20, 20, 18   # word / story / gravity table bits
 CB, NS, CO = 16, 3, 3     # contagion: table bits, speeds, orders (2,3,4)
 DIM = 64
+GRAVITY = True        # the only gradient-trained mechanism; False = a fully gradient-free organism
 NGF = 8               # gravity features
 HB = 22               # deja vu hash table bits
 # running state indices
@@ -194,7 +195,7 @@ def predict(H, n, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, fT, ft
         P[5, a] = np.exp(P[5, a] - best)
         z += P[5, a]
     for a in range(A):
-        P[5, a] = 0.97 * P[5, a] / z + 0.03 * base[a]
+        P[5, a] = 0.97 * P[5, a] / z + 0.03 * base[a] if GRAVITY else P[0, a]
     return g
 
 
@@ -445,13 +446,13 @@ def run_feed(H, n0, n1, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, 
             if claim(stag, sT, stot, suq, ssl[r], tg[O + 3 + r]):
                 wb_upd(sT, stot, suq, ssl[r], x, 1.0)
         # gravity forces
-        for a in range(A):
+        for a in range(A if GRAVITY else 0):
             err = (1.0 if a == x else 0.0) - (P[5, a] - 0.03 * 0) 
             if abs(err) > 1e-4:
                 gb[a] += eta * 0.1 * err
                 for d in range(DIM):
                     gE[a, d] += eta * 0.2 * err * g[d] / NGF
-        for d in range(DIM):
+        for d in range(DIM if GRAVITY else 0):
             force = gE[x, d]
             for a in range(A):
                 force -= P[5, a] * gE[a, d]

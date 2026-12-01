@@ -14,6 +14,7 @@ ORIGIN = {
     "19_words": "слова как организмы", "20_regional": "региональные рынки", "21_wordclass": "социальные роли слов",
     "22_cross": "перекрёстная реактивность", "23_story": "память истории", "24_contagion3": "заражение, 3 скорости",
     "25_gravity64": "гравитация 64-D", "26_wordskip": "шаблоны историй", "27_situation": "аналогия ситуаций",
+    "28_commutation": "тест коммутации", "29_echo": "эхолокация", "30_morph": "морфология-рифма",
     "base_wb_o5": "база: n-граммы Witten-Bell", "base_lstm256": "база: онлайн-LSTM",
 }
 rows = []
@@ -29,9 +30,10 @@ out = {
     "organism_curve": json.loads((D / "organism_curve_final.json").read_text()) if (D / "organism_curve_final.json").exists() else None,
     "organism_curve_v4": json.loads((D / "organism_curve_v4.json").read_text()),
     "lstm_curve": json.loads((D / "lstm_curve.json").read_text()),
+    "nograd_curve": json.loads((D / "organism_curve_nocortex_nograd.json").read_text()) if (D / "organism_curve_nocortex_nograd.json").exists() else None,
     "demo": json.loads((D / "demo.json").read_text()) if (D / "demo.json").exists() else None,
 }
-for c in ("organism_curve", "organism_curve_v4"):
+for c in ("organism_curve", "organism_curve_v4", "nograd_curve"):
     if out[c]:
         for r in out[c]:
             r["sample"] = r["sample"][:600]

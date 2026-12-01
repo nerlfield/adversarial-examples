@@ -92,6 +92,13 @@
    "reach18": 124461
   },
   {
+   "id": "30_morph",
+   "label": "морфология-рифма",
+   "bpc": 1.672,
+   "last": 1.596,
+   "reach18": 135374
+  },
+  {
    "id": "20_regional",
    "label": "региональные рынки",
    "bpc": 1.693,
@@ -132,6 +139,13 @@
    "bpc": 1.916,
    "last": 1.892,
    "reach18": 1136988
+  },
+  {
+   "id": "28_commutation",
+   "label": "тест коммутации",
+   "bpc": 1.976,
+   "last": 1.944,
+   "reach18": 1135880
   },
   {
    "id": "16_species",
@@ -208,6 +222,13 @@
    "label": "гиперразмерные векторы",
    "bpc": 3.546,
    "last": 3.545,
+   "reach18": null
+  },
+  {
+   "id": "29_echo",
+   "label": "эхолокация",
+   "bpc": 4.01,
+   "last": 4.05,
    "reach18": null
   }
  ],
@@ -323,6 +344,50 @@
   {
    "chars_fed": 21961827,
    "heldout_bpc": 1.495
+  }
+ ],
+ "nograd_curve": [
+  {
+   "chars_fed": 100000,
+   "heldout_bpc": 1.4888,
+   "feed_seconds": 13.3,
+   "chars_per_second": 7545,
+   "sample": "Once upon a time, a little boy named Bob. They slide!\" He said, \"That's mom and the box of the cliffy, Sue bird watch happily, and have a time, they all had a lot of the day, She paint thing landed it was very glad. It is red and she wanted to climb the trees and ho found a big surprised the string in the cookie backed the spoon and the door. He is a friend. It was a big pumpkin The said the man's house with his friends and played to a bird was scared a lem. I don's mom and dad, and her mom and dad waiting for "
+  },
+  {
+   "chars_fed": 300000,
+   "heldout_bpc": 1.3681,
+   "feed_seconds": 9.5,
+   "chars_per_second": 21125,
+   "sample": "Once upon a time, a little girl named She to get the ball. Sometimes the house. They find it. Every day, her was see the best. The big to a big tree. It was a real to from that day on, Tom always be thought about this spoon with the frame change. She sees the both very good at his good to play with the big slide came now in his hands. They run and joyful for what the boy who could read it up and to poor bananas. He was happy to be the tree. It was very and grape friends and had a little girl named and felt very"
+  },
+  {
+   "chars_fed": 1000000,
+   "heldout_bpc": 1.2585,
+   "feed_seconds": 30.4,
+   "chars_per_second": 23042,
+   "sample": "Once upon a time, a little boy named Tim. They liked to Ben, \"Do learn and pretty. He wanted to be safe. But then, something for you.\" The little brother Harry her magic to make the toy train.\"\nTom and happy to follow happy that the bread too. He says, \"You are a go back to the bridge over to the broken continue because he loved his car and mom behind him! Everyone day, a fat cat, and the bridge. The rain too.\nThe twould take the brown dog was so happy and could not fly away. Tim and his friends went to the bro"
+  },
+  {
+   "chars_fed": 3000000,
+   "heldout_bpc": 1.1724,
+   "feed_seconds": 87.4,
+   "chars_per_second": 22875,
+   "sample": "Once upon a time, a little boy named Tim. They liked to build the trees and the tree. It was a big stick. They played with the toy car. The bird saw a wide tall tree and the bird picked up the sausage day, a little bird named Tim went to the princess was playing in and started to watch the boy was sad because they could not find his friends were so excited. They had a lot of fun.\nThen, something unexpected happened. The dog was very attractive. It was a calm voice.\n\"What are you sad, but she could help her.\n\"Do"
+  },
+  {
+   "chars_fed": 10000000,
+   "heldout_bpc": 1.1052,
+   "feed_seconds": 306.0,
+   "chars_per_second": 22873,
+   "sample": "Once upon a time, a little boy named Tim. They liked to build the tree and laughed and had a great time.\n\n\n"
+  },
+  {
+   "chars_fed": 21961827,
+   "heldout_bpc": 1.0721,
+   "feed_seconds": 531.6,
+   "chars_per_second": 22501,
+   "sample": "Once upon a time, a little boy named Tim. They liked to play with the ball and the bird was free! The bird was happy and said, \"Yes, I want to go out and play with her friends. They all lived happily ever after.\n\n\n"
   }
  ],
  "demo": {

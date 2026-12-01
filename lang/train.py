@@ -9,7 +9,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent))
 from bench import RAW, ROOT  # noqa: E402
-from organism import Organism  # noqa: E402
+import importlib  # noqa: E402
 
 OUT = ROOT / "data" / "lang"
 STAGES = [100_000, 300_000, 1_000_000, 3_000_000, 10_000_000, 22_000_000]
@@ -17,7 +17,9 @@ STAGES = [100_000, 300_000, 1_000_000, 3_000_000, 10_000_000, 22_000_000]
 
 def main():
     cortex = "--no-cortex" not in sys.argv
-    tag = "" if cortex else "_nocortex"
+    nograd = "--no-gradients" in sys.argv
+    Organism = importlib.import_module("organism_nograd" if nograd else "organism").Organism
+    tag = ("" if cortex else "_nocortex") + ("_nograd" if nograd else "")
     text = RAW.read_text(encoding="utf-8", errors="ignore").replace("<|endoftext|>", "\x01")
     held = text[-200_000:]
     held = held[held.index("\x01") + 1:]

@@ -94,7 +94,7 @@ svg text { fill: var(--muted); font-family: var(--mono); font-size: 11px; }
           <li>Муравьи, кворум бактерий, ритмы, резервуар, гиперразмерные векторы, память Канервы: хуже простых n-грамм в 1.5–2 раза.</li>
           <li><b>Иммунная «экономная» память</b> (K антител на контекст): на 0.14 bpc хуже плотных таблиц, отказался.</li>
           <li><b>Рост кристаллов:</b> помогал, пока таблицы страдали от коллизий, и стал лишним, когда я добавил метки-проверки.</li>
-          <li><b>Аналогия ситуаций (MinHash), шаблоны историй, роли слов:</b> не дали прироста в экосистеме.</li>
+          <li><b>Аналогия ситуаций (MinHash), шаблоны историй, роли слов, эхолокация, морфология:</b> не дали прироста в экосистеме.</li>
           <li><b>Нейросетевая кора:</b> −0.015 bpc ценой 20-кратного замедления. Оставлена выключенной.</li>
         </ul>
       </div>
@@ -106,6 +106,20 @@ svg text { fill: var(--muted); font-family: var(--mono); font-size: 11px; }
     <h2>Чем больше даёшь, тем умнее: организм против нейросети</h2>
     <div class="figure"><svg id="curve" role="img" aria-label="Кривые обучения"></svg></div>
     <p class="cap" id="curvecap"></p>
+  </section>
+
+  <section>
+    <div class="eyebrow">Условие «без градиентов»</div>
+    <h2>Ученик без единого градиента</h2>
+    <p id="nogradtext">Во всём организме градиентами учится только «гравитация». Если выключить её, остаётся ученик, в котором нет ни нейросетей, ни градиентов, ни эпох: только счётчики, ставки на рынке и забывание. Пунктир на графике выше показывает его кривую.</p>
+  </section>
+
+  <section>
+    <div class="eyebrow">Побочное открытие</div>
+    <h2>Тест коммутации находит грамматику сам</h2>
+    <p>Правило из структурной лингвистики: если два слова встают в одну и ту же «рамку» (одно слово до, одно после), они взаимозаменяемы. Ученик копил такие минимальные пары без всякой разметки и сам вывел категории:</p>
+    <div class="sample">he ↔ she · the ↔ a · happy ↔ sad · said ↔ asked · cat ↔ bird · Lily ↔ Tim · Tim ↔ He · dog ↔ girl</div>
+    <p>Сам по себе этот ученик лучше такого же без коммутации (1.944 против 1.995 bpc на последнем миллионе символов). Но в организме прироста нет: то же уже знают «слова» и «гравитация». А если объединять пары транзитивно, всё слипается в один класс из 2000 слов.</p>
   </section>
 
   <section>
@@ -244,6 +258,13 @@ const R = {
    "reach18": 124461
   },
   {
+   "id": "30_morph",
+   "label": "морфология-рифма",
+   "bpc": 1.672,
+   "last": 1.596,
+   "reach18": 135374
+  },
+  {
    "id": "20_regional",
    "label": "региональные рынки",
    "bpc": 1.693,
@@ -284,6 +305,13 @@ const R = {
    "bpc": 1.916,
    "last": 1.892,
    "reach18": 1136988
+  },
+  {
+   "id": "28_commutation",
+   "label": "тест коммутации",
+   "bpc": 1.976,
+   "last": 1.944,
+   "reach18": 1135880
   },
   {
    "id": "16_species",
@@ -360,6 +388,13 @@ const R = {
    "label": "гиперразмерные векторы",
    "bpc": 3.546,
    "last": 3.545,
+   "reach18": null
+  },
+  {
+   "id": "29_echo",
+   "label": "эхолокация",
+   "bpc": 4.01,
+   "last": 4.05,
    "reach18": null
   }
  ],
@@ -475,6 +510,50 @@ const R = {
   {
    "chars_fed": 21961827,
    "heldout_bpc": 1.495
+  }
+ ],
+ "nograd_curve": [
+  {
+   "chars_fed": 100000,
+   "heldout_bpc": 1.4888,
+   "feed_seconds": 13.3,
+   "chars_per_second": 7545,
+   "sample": "Once upon a time, a little boy named Bob. They slide!\" He said, \"That's mom and the box of the cliffy, Sue bird watch happily, and have a time, they all had a lot of the day, She paint thing landed it was very glad. It is red and she wanted to climb the trees and ho found a big surprised the string in the cookie backed the spoon and the door. He is a friend. It was a big pumpkin The said the man's house with his friends and played to a bird was scared a lem. I don's mom and dad, and her mom and dad waiting for "
+  },
+  {
+   "chars_fed": 300000,
+   "heldout_bpc": 1.3681,
+   "feed_seconds": 9.5,
+   "chars_per_second": 21125,
+   "sample": "Once upon a time, a little girl named She to get the ball. Sometimes the house. They find it. Every day, her was see the best. The big to a big tree. It was a real to from that day on, Tom always be thought about this spoon with the frame change. She sees the both very good at his good to play with the big slide came now in his hands. They run and joyful for what the boy who could read it up and to poor bananas. He was happy to be the tree. It was very and grape friends and had a little girl named and felt very"
+  },
+  {
+   "chars_fed": 1000000,
+   "heldout_bpc": 1.2585,
+   "feed_seconds": 30.4,
+   "chars_per_second": 23042,
+   "sample": "Once upon a time, a little boy named Tim. They liked to Ben, \"Do learn and pretty. He wanted to be safe. But then, something for you.\" The little brother Harry her magic to make the toy train.\"\nTom and happy to follow happy that the bread too. He says, \"You are a go back to the bridge over to the broken continue because he loved his car and mom behind him! Everyone day, a fat cat, and the bridge. The rain too.\nThe twould take the brown dog was so happy and could not fly away. Tim and his friends went to the bro"
+  },
+  {
+   "chars_fed": 3000000,
+   "heldout_bpc": 1.1724,
+   "feed_seconds": 87.4,
+   "chars_per_second": 22875,
+   "sample": "Once upon a time, a little boy named Tim. They liked to build the trees and the tree. It was a big stick. They played with the toy car. The bird saw a wide tall tree and the bird picked up the sausage day, a little bird named Tim went to the princess was playing in and started to watch the boy was sad because they could not find his friends were so excited. They had a lot of fun.\nThen, something unexpected happened. The dog was very attractive. It was a calm voice.\n\"What are you sad, but she could help her.\n\"Do"
+  },
+  {
+   "chars_fed": 10000000,
+   "heldout_bpc": 1.1052,
+   "feed_seconds": 306.0,
+   "chars_per_second": 22873,
+   "sample": "Once upon a time, a little boy named Tim. They liked to build the tree and laughed and had a great time.\n\n\n"
+  },
+  {
+   "chars_fed": 21961827,
+   "heldout_bpc": 1.0721,
+   "feed_seconds": 531.6,
+   "chars_per_second": 22501,
+   "sample": "Once upon a time, a little boy named Tim. They liked to play with the ball and the bird was free! The bird was happy and said, \"Yes, I want to go out and play with her friends. They all lived happily ever after.\n\n\n"
   }
  ],
  "demo": {
@@ -645,6 +724,12 @@ document.getElementById("stats").innerHTML = [
     el("text", { x: lx(e.chars_fed) - 6, y: ly(e.heldout_bpc) - 10, "text-anchor": "end", style: `fill:${color};font-weight:600` }, svg, `${label} ${e.heldout_bpc.toFixed(3)}`);
   };
   line(R.lstm_curve, css("--lstm"), "онлайн-LSTM");
+  if (R.nograd_curve) {
+    const ng = R.nograd_curve;
+    el("polyline", { points: ng.map(r => `${lx(r.chars_fed)},${ly(r.heldout_bpc)}`).join(" "), fill: "none", stroke: css("--org"), "stroke-width": 2, "stroke-dasharray": "5 4", opacity: 0.8 }, svg);
+    const e = ng[ng.length - 1];
+    el("text", { x: lx(e.chars_fed) - 6, y: ly(e.heldout_bpc) + 18, "text-anchor": "end", style: `fill:${css("--org")}` }, svg, `без градиентов ${e.heldout_bpc.toFixed(3)}`);
+  }
   line(fin, css("--org"), "организм");
   document.getElementById("curvecap").textContent =
     `Ошибка на отложенных историях после каждого этапа обучения. Организм уже после ${fmt(beat.chars_fed)} символов (${beat.heldout_bpc.toFixed(3)} bpc) лучше, чем LSTM после всех ${fmt(lstmLast.chars_fed)} (${lstmLast.heldout_bpc.toFixed(3)}). LSTM: 256 нейронов, один проход, Adam; сравнение с маленькой нейросетью на CPU, а не с большими моделями.`;
@@ -669,9 +754,12 @@ if (R.demo) {
   document.getElementById("rusample").textContent = R.demo.russian.sample.slice(0, 500);
 }
 
+const ng = R.nograd_curve, ngLast = ng ? ng[ng.length - 1] : null, ngBeat = ng ? ng.find(r => r.heldout_bpc <= lstmLast.heldout_bpc) : null;
+if (ng) document.getElementById("nogradtext").innerHTML += ` После ${fmt(Math.round(ngLast.chars_fed / 1e6))} млн символов у него <b>${ngLast.heldout_bpc.toFixed(3)} bpc</b> против ${last.heldout_bpc.toFixed(3)} с «гравитацией» и ${lstmLast.heldout_bpc.toFixed(3)} у LSTM. Финальный уровень LSTM он проходит уже после ${fmt(ngBeat.chars_fed)} символов.`;
 document.getElementById("verdict").innerHTML = `
   <p><b>Прорыва уровня «новый способ обучения» нет.</b> Ни одна из 27 странных идей сама по себе не обогнала классические n-граммы больше чем на пару процентов. Почти все экзотические механизмы проиграли.</p>
   <p><b>Сильный результат есть, и он собран экспериментом.</b> Рынок механизмов с ставками по Келли, эпидемическая память, обобщение «гравитацией» и метки против коллизий дают ученика, который на этих данных требует примерно в ${ratio} раз меньше текста, чем онлайн-нейросеть, учится мгновенно (одно прочтение, без эпох и без GPU) и запоминает факт после одного урока.</p>
+  <p><b>Ближе всего к «новому» здесь ученик без градиентов.</b> Счётчики, рынок Келли, эпидемическая память и метки дают ${ng ? ngLast.heldout_bpc.toFixed(3) : "—"} bpc без нейросетей и обратного распространения, и почти не уступают версии с градиентным механизмом. Это сильный практический результат, но не новый закон обучения.</p>
   <p><b>Где граница.</b> Он предсказывает и пишет локально гладко, но не строит сюжет и не рассуждает. Похожие по духу системы существуют в сжатии данных (PAQ, cmix), так что новизна здесь в сборке и в механизмах-трейдерах, а не в принципе. Сравнивал с маленькой LSTM на CPU; большие трансформеры на больших данных этот подход не догонит.</p>
   <p><b>Что дальше.</b> Узкое место — выбор следующего слова (46% всей ошибки). Обобщает там только «гравитация». Следующая ставка — сильнее обобщающий механизм без градиентов, и проверять его на том же экзамене.</p>`;
 </script>

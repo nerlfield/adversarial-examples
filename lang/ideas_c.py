@@ -380,3 +380,177 @@ def situation(X, A, space, eot):
             cur = (cur * 131 + x + 1) & 0x7FFFFFFFFFFF
             plen += 1
     return bits
+
+
+@njit(cache=True)
+def word_id(vocab, h):
+    """open-addressing word table; returns slot id for word hash h"""
+    m = len(vocab) - 1
+    s = (h * 0x9E3779B1) & m
+    while vocab[s] != 0 and vocab[s] != h:
+        s = (s + 1) & m
+    vocab[s] = h
+    return s
+
+
+# 28. COMMUTATION TEST (structural linguistics): two words that fill the same frame (same word before and
+#     after) are substitutable. Each word's strongest substitution partner becomes its class; contexts made of
+#     classes let "Lily went" borrow from "Tim went". `use_classes=False` gives the same learner without it.
+@njit(cache=True)
+def commutation(X, A, space, eot, use_classes, theta):
+    N, O = len(X), 2
+    NO = O + 1 + 4
+    T = np.zeros((NO, S, A), np.float32)
+    tot = np.zeros((NO, S), np.float32)
+    uniq = np.zeros((NO, S), np.float32)
+    VB = 1 << 17
+    vocab = np.zeros(VB, np.int64)
+    FB, K = 1 << 20, 6
+    frame_f = np.full((FB, K), -1, np.int64)
+    frame_p = np.zeros(FB, np.int64)
+    PB = 1 << 22
+    pair_key = np.zeros(PB, np.int64)
+    pair_cnt = np.zeros(PB, np.float32)
+    best = np.arange(VB).astype(np.int64)
+    bestc = np.zeros(VB, np.float32)
+    slots = np.zeros(NO, np.int64)
+    bits = np.zeros(N)
+    p = np.zeros(A)
+    w = np.zeros(4, np.int64) - 1  # word ids: w[0] most recent
+    cur = np.int64(0)
+    for i in range(N):
+        for o in range(O + 1):
+            slots[o] = ctx_slot(X, i, o, 109)
+        c1 = w[0]
+        c2 = w[1]
+        k1 = c1 if (not use_classes or c1 < 0 or bestc[c1] < theta) else best[c1]
+        k2 = c2 if (not use_classes or c2 < 0 or bestc[c2] < theta) else best[c2]
+        keys = (c1 * 7 + 1, (c2 * 131071 + c1) * 7 + 2, k1 * 7 + 3, (k2 * 131071 + k1) * 7 + 4)
+        for j in range(4):
+            h = (((keys[j] + 5) * 1000003) ^ (cur * 2654435761 + j)) & 0x7FFFFFFFFFFF
+            slots[O + 1 + j] = ((h ^ (h >> 17)) * 0x2545F491) & MASK
+        wb_blend(T, tot, uniq, slots, NO - 1, A, p)
+        x = X[i]
+        bits[i] = safe_bits(p[x])
+        for o in range(NO):
+            upd(T, tot, uniq, o, slots[o], x, 1.0)
+        if x == eot:
+            w[:] = -1
+            cur = 0
+        elif x == space:
+            if cur != 0:
+                nid = word_id(vocab, cur)
+                # the frame (w[1] _ new) is now complete for filler w[0]
+                if w[0] >= 0 and w[1] >= 0:
+                    f = ((w[1] * 1000003 + nid) * 0x2545F491 & 0x7FFFFFFFFFFF) & (FB - 1)
+                    X0 = w[0]
+                    for k in range(K):
+                        Y = frame_f[f, k]
+                        if Y >= 0 and Y != X0:
+                            a, b = (X0, Y) if X0 < Y else (Y, X0)
+                            key = a * VB + b + 1
+                            s = (key * 0x9E3779B1) & (PB - 1)
+                            while pair_key[s] != 0 and pair_key[s] != key:
+                                s = (s + 1) & (PB - 1)
+                            pair_key[s] = key
+                            pair_cnt[s] += 1
+                            c = pair_cnt[s]
+                            if c > bestc[a]:
+                                bestc[a], best[a] = c, b
+                            if c > bestc[b]:
+                                bestc[b], best[b] = c, a
+                    dup = False
+                    for k in range(K):
+                        if frame_f[f, k] == X0:
+                            dup = True
+                    if not dup:
+                        frame_f[f, frame_p[f] % K] = X0
+                        frame_p[f] += 1
+                w[3], w[2], w[1], w[0] = w[2], w[1], w[0], nid
+            cur = 0
+        else:
+            cur = (cur * 131 + x + 1) & 0x7FFFFFFFFFFF
+    return bits
+
+
+# 29. ECHOLOCATION: the learner hears how far away the last '.', ',', '"', newline and end of story are,
+#     and whether a quote is open; these distances (log-bucketed) plus the last chars form contexts.
+@njit(cache=True)
+def echo(X, A, space, dot, comma, quote, nl):
+    N, O = len(X), 2
+    NO = O + 1 + 3
+    T = np.zeros((NO, S, A), np.float32)
+    tot = np.zeros((NO, S), np.float32)
+    uniq = np.zeros((NO, S), np.float32)
+    slots = np.zeros(NO, np.int64)
+    bits = np.zeros(N)
+    p = np.zeros(A)
+    last = np.zeros(4, np.int64) - 1000
+    marks = np.array([dot, comma, quote, nl])
+    qopen = 0
+    for i in range(N):
+        for o in range(O + 1):
+            slots[o] = ctx_slot(X, i, o, 113)
+        b = np.zeros(4, np.int64)
+        for k in range(4):
+            d = i - last[k]
+            b[k] = min(int(np.log2(d + 1)), 9)
+        c1 = X[i - 1] if i > 0 else 255
+        c2 = X[i - 2] if i > 1 else 255
+        keys = ((qopen * 16 + b[0]) * 256 + c1, ((qopen * 16 + b[1]) * 16 + b[2]) * 65536 + c1 * 256 + c2,
+                ((b[0] * 16 + b[1]) * 16 + b[3]) * 2 + qopen)
+        for j in range(3):
+            h = ((keys[j] + 7) * 2654435761 + j * 1000003) & 0x7FFFFFFFFFFF
+            slots[O + 1 + j] = ((h ^ (h >> 17)) * 0x2545F491) & MASK
+        wb_blend(T, tot, uniq, slots, NO - 1, A, p)
+        x = X[i]
+        bits[i] = safe_bits(p[x])
+        for o in range(NO):
+            upd(T, tot, uniq, o, slots[o], x, 1.0)
+        for k in range(4):
+            if x == marks[k]:
+                last[k] = i
+        if x == quote:
+            qopen = 1 - qopen
+        if x == nl:
+            qopen = 0
+    return bits
+
+
+# 30. MORPHOLOGY RHYME: the ending of the previous word (last 2 and 3 letters) with the start of the
+#     current word: agreement of forms ("-ed ... -ly", "they ... were").
+@njit(cache=True)
+def morph(X, A, space):
+    N, O = len(X), 2
+    NO = O + 1 + 2
+    T = np.zeros((NO, S, A), np.float32)
+    tot = np.zeros((NO, S), np.float32)
+    uniq = np.zeros((NO, S), np.float32)
+    slots = np.zeros(NO, np.int64)
+    bits = np.zeros(N)
+    p = np.zeros(A)
+    e2 = np.int64(0)
+    e3 = np.int64(0)
+    cur = np.int64(0)
+    l1, l2, l3 = 0, 0, 0
+    for i in range(N):
+        for o in range(O + 1):
+            slots[o] = ctx_slot(X, i, o, 127)
+        for j, e in enumerate((e2, e3)):
+            h = (((e + 11) * 1000003) ^ (cur * 2654435761 + j + 1)) & 0x7FFFFFFFFFFF
+            slots[O + 1 + j] = ((h ^ (h >> 17)) * 0x2545F491) & MASK
+        wb_blend(T, tot, uniq, slots, NO - 1, A, p)
+        x = X[i]
+        bits[i] = safe_bits(p[x])
+        for o in range(NO):
+            upd(T, tot, uniq, o, slots[o], x, 1.0)
+        if x == space:
+            if cur != 0:
+                e2 = l2 * 256 + l1
+                e3 = (l3 * 256 + l2) * 256 + l1
+            cur = 0
+            l1, l2, l3 = 0, 0, 0
+        else:
+            cur = (cur * 131 + x + 1) & 0x7FFFFFFFFFFF
+            l3, l2, l1 = l2, l1, x + 1
+    return bits
