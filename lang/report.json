@@ -36,6 +36,13 @@
    "reach18": 58634
   },
   {
+   "id": "38_jury_chunks",
+   "label": "присяжные по своим кускам",
+   "bpc": 1.552,
+   "last": 1.443,
+   "reach18": 135215
+  },
+  {
    "id": "base_wb_o5",
    "label": "база: n-граммы Witten-Bell",
    "bpc": 1.555,

@@ -966,3 +966,69 @@ def infant(X, A, thr):
         else:
             cur = (cur * 131 + x + 1) & 0x7FFFFFFFFFFF
     return bits
+
+
+# 38. JURY OF CHUNKS: the jury of witnesses, but its clues are the organism's own surprise-cut chunks
+#     instead of space-separated words, so nothing depends on the writing system having spaces.
+@njit(cache=True)
+def jury_chunks(X, A, thr, alpha):
+    N, NWIT, O = len(X), 4, 3
+    T0 = np.zeros((O + 1, S, A), np.float32)
+    t0 = np.zeros((O + 1, S), np.float32)
+    u0 = np.zeros((O + 1, S), np.float32)
+    T = np.zeros((NWIT, S, A), np.float32)
+    tot = np.zeros((NWIT, S), np.float32)
+    P2 = np.zeros((S, A), np.float32)
+    t2 = np.zeros(S, np.float32)
+    bits = np.zeros(N)
+    p = np.zeros(A)
+    base = np.zeros(A)
+    lp = np.zeros(A)
+    ch = np.zeros(4, np.int64)
+    cur = np.int64(0)
+    s0 = np.zeros(O + 1, np.int64)
+    slots = np.zeros(NWIT, np.int64)
+    for i in range(N):
+        for o in range(O + 1):
+            s0[o] = ctx_slot(X, i, o, 149)
+        wb_blend(T0, t0, u0, s0, O, A, base)
+        clues = (ch[0] * 7 + 1, ch[1] * 7 + 2, ch[2] * 7 + 3, (ch[1] * 1000003 + ch[0]) * 7 + 4)
+        hp = ((cur * 2654435761 + 99) ^ ((cur >> 13) * 0x9E3779B1)) & 0x7FFFFFFFFFFF
+        sp_ = ((hp ^ (hp >> 17)) * 0x2545F491) & MASK
+        n0 = t2[sp_]
+        for a in range(A):
+            prior = (P2[sp_, a] + 2.0 * base[a]) / (n0 + 2.0)
+            lp[a] = np.log(prior)
+        for j in range(NWIT):
+            h = (((clues[j] + 3) * 1000003) ^ (cur * 2654435761 + j)) & 0x7FFFFFFFFFFF
+            s = ((h ^ (h >> 17)) * 0x2545F491) & MASK
+            slots[j] = s
+            n = tot[j, s]
+            if n > 0:
+                for a in range(A):
+                    prior = (P2[sp_, a] + 2.0 * base[a]) / (n0 + 2.0)
+                    pj = (T[j, s, a] + 4.0 * prior) / (n + 4.0)
+                    lp[a] += alpha * (np.log(pj) - np.log(prior))
+        best = lp.max()
+        z = 0.0
+        for a in range(A):
+            p[a] = np.exp(lp[a] - best)
+            z += p[a]
+        for a in range(A):
+            p[a] = 0.995 * p[a] / z + 0.005 / A
+        x = X[i]
+        bits[i] = safe_bits(p[x])
+        surprise = -np.log2(max(base[x], 1e-9))
+        for o in range(O + 1):
+            upd(T0, t0, u0, o, s0[o], x, 1.0)
+        P2[sp_, x] += 1
+        t2[sp_] += 1
+        for j in range(NWIT):
+            T[j, slots[j], x] += 1
+            tot[j, slots[j]] += 1
+        if surprise > thr and cur != 0:
+            ch[3], ch[2], ch[1], ch[0] = ch[2], ch[1], ch[0], cur
+            cur = np.int64(x + 1)
+        else:
+            cur = (cur * 131 + x + 1) & 0x7FFFFFFFFFFF
+    return bits
