@@ -1658,3 +1658,66 @@ def structure(X, A, space, dot, quote, eot, letter):
             nsent += 1
             wsince = 0
     return bits
+
+
+# 47. SENTENCE OPENER: the first word of the current sentence (Do / What / Can / He / They / One ...) shapes how
+#     the sentence ends ('?' vs '.') and when; contexts: opener + last word, opener + words-so-far + last char.
+@njit(cache=True)
+def opener(X, A, space, dot, qm, excl, quote, eot, letter):
+    N, O, NK = len(X), 2, 3
+    T = np.zeros((O + 1, S, A), np.float32)
+    tot = np.zeros((O + 1, S), np.float32)
+    uniq = np.zeros((O + 1, S), np.float32)
+    K = np.zeros((NK, S, A), np.float32)
+    kt = np.zeros((NK, S), np.float32)
+    ku = np.zeros((NK, S), np.float32)
+    slots = np.zeros(O + 1, np.int64)
+    ks = np.zeros(NK, np.int64)
+    bits = np.zeros(N)
+    p = np.zeros(A)
+    first = np.int64(0)
+    lastw = np.int64(0)
+    cur = np.int64(0)
+    nw = 0
+    for i in range(N):
+        for o in range(O + 1):
+            slots[o] = ctx_slot(X, i, o, 193)
+        c1 = X[i - 1] if i > 0 else 255
+        keys = ((first * 1000003 + lastw) * 7 + 1, (first * 256 + c1) * 7 + 2,
+                (first * 1000003 + cur) * 7 + 3)
+        for k in range(NK):
+            h = ((keys[k] + 1) * 2654435761 + k * 1000003) & 0x7FFFFFFFFFFF
+            ks[k] = ((h ^ (h >> 17)) * 0x2545F491) & MASK
+        wb_blend(T, tot, uniq, slots, O, A, p)
+        q = np.zeros(A)
+        conf = 0.0
+        for k in range(NK):
+            s = ks[k]
+            n = kt[k, s]
+            if n > 0:
+                c = n / (n + ku[k, s] + 2.0)
+                for a in range(A):
+                    q[a] += c * K[k, s, a] / n
+                conf += c
+        if conf > 0:
+            lam = conf / (conf + 1.0)
+            for a in range(A):
+                p[a] = (1 - lam) * p[a] + lam * q[a] / conf
+        x = X[i]
+        bits[i] = safe_bits(p[x])
+        for o in range(O + 1):
+            upd(T, tot, uniq, o, slots[o], x, 1.0)
+        for k in range(NK):
+            upd(K, kt, ku, k, ks[k], x, 1.0)
+        if letter[x]:
+            cur = (cur * 131 + x + 1) & 0x7FFFFFFFFFFF
+        else:
+            if cur != 0:
+                if nw == 0:
+                    first = cur
+                lastw = cur
+                nw += 1
+            cur = 0
+            if x == dot or x == qm or x == excl or x == eot or x == quote:
+                first, lastw, nw = 0, 0, 0
+    return bits
