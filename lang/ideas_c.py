@@ -678,3 +678,172 @@ def jury(X, A, space, eot, alpha):
             plen += 1
             l2, l1 = l1, x + 1
     return bits
+
+
+@njit(cache=True)
+def jury_credit(X, A, space, eot, alpha):
+    N, NWIT = len(X), 6
+    T = np.zeros((NWIT, S, A), np.float32)
+    tot = np.zeros((NWIT, S), np.float32)
+    P2 = np.zeros((1, S, A), np.float32)  # prior: partial word only (spelling)
+    t2 = np.zeros((1, S), np.float32)
+    bits = np.zeros(N)
+    p = np.zeros(A)
+    lp = np.zeros(A)
+    w = np.zeros(4, np.int64)
+    topic = np.zeros(3, np.int64)
+    cur = np.int64(0)
+    plen = 0
+    l1, l2 = 0, 0
+    slots = np.zeros(NWIT, np.int64)
+    cred = np.full((NWIT, S), 0.5, np.float32)
+    pjx = np.zeros(NWIT)
+    prx = 0.0
+    for i in range(N):
+        clues = (w[0] * 7 + 1, w[1] * 7 + 2, w[2] * 7 + 3, topic[0] * 7 + 4, topic[1] * 7 + 5, (l2 * 256 + l1) * 7 + 6)
+        hp = ((cur * 2654435761 + 99) ^ ((cur >> 13) * 0x9E3779B1)) & 0x7FFFFFFFFFFF
+        sp_ = ((hp ^ (hp >> 17)) * 0x2545F491) & MASK
+        n0 = t2[0, sp_]
+        for a in range(A):
+            prior = (P2[0, sp_, a] + 0.05) / (n0 + 0.05 * A)
+            lp[a] = np.log(prior)
+        for j in range(NWIT):
+            h = (((clues[j] + 3) * 1000003) ^ (cur * 2654435761 + j)) & 0x7FFFFFFFFFFF
+            s = ((h ^ (h >> 17)) * 0x2545F491) & MASK
+            slots[j] = s
+            n = tot[j, s]
+            pjx[j] = -1.0
+            if n > 0:
+                wgt = 2.0 * alpha * cred[j, s]  # credibility learned per witness and situation
+                for a in range(A):
+                    prior = (P2[0, sp_, a] + 0.05) / (n0 + 0.05 * A)
+                    pj = (T[j, s, a] + 4.0 * prior) / (n + 4.0)  # a witness that saw little stays near the prior
+                    lp[a] += wgt * (np.log(pj) - np.log(prior))
+        best = lp.max()
+        z = 0.0
+        for a in range(A):
+            p[a] = np.exp(lp[a] - best)
+            z += p[a]
+        for a in range(A):
+            p[a] = 0.995 * p[a] / z + 0.005 / A
+        x = X[i]
+        bits[i] = safe_bits(p[x])
+        prx = (P2[0, sp_, x] + 0.05) / (n0 + 0.05 * A)
+        for j in range(NWIT):
+            s = slots[j]
+            n = tot[j, s]
+            if n > 0:
+                pj = (T[j, s, x] + 4.0 * prx) / (n + 4.0)
+                c = cred[j, s]
+                nc = c * pj / (c * pj + (1 - c) * prx)
+                cred[j, s] = 0.9 * nc + 0.05
+        P2[0, sp_, x] += 1
+        t2[0, sp_] += 1
+        for j in range(NWIT):
+            T[j, slots[j], x] += 1
+            tot[j, slots[j]] += 1
+        if x == eot:
+            w[:] = 0
+            topic[:] = 0
+            cur = 0
+            plen = 0
+        elif x == space:
+            if cur != 0:
+                if plen >= 4:
+                    topic[1] = topic[0]
+                    topic[0] = cur
+                w[3], w[2], w[1], w[0] = w[2], w[1], w[0], cur
+            cur = 0
+            plen = 0
+            l1 = 0
+            l2 = 0
+        else:
+            cur = (cur * 131 + x + 1) & 0x7FFFFFFFFFFF
+            plen += 1
+            l2, l1 = l1, x + 1
+    return bits
+
+
+@njit(cache=True)
+def jury8(X, A, space, eot, alpha):
+    N, NWIT = len(X), 8
+    T = np.zeros((NWIT, S, A), np.float32)
+    tot = np.zeros((NWIT, S), np.float32)
+    P2 = np.zeros((1, S, A), np.float32)  # prior: partial word only (spelling)
+    t2 = np.zeros((1, S), np.float32)
+    bits = np.zeros(N)
+    p = np.zeros(A)
+    lp = np.zeros(A)
+    w = np.zeros(4, np.int64)
+    topic = np.zeros(3, np.int64)
+    cur = np.int64(0)
+    plen = 0
+    l1, l2 = 0, 0
+    slots = np.zeros(NWIT, np.int64)
+    cred = np.full((NWIT, S), 0.5, np.float32)
+    pjx = np.zeros(NWIT)
+    prx = 0.0
+    for i in range(N):
+        clues = (w[0] * 7 + 1, w[1] * 7 + 2, w[2] * 7 + 3, topic[0] * 7 + 4, topic[1] * 7 + 5, (l2 * 256 + l1) * 7 + 6,
+                 (w[1] * 1000003 + w[0]) * 11 + 7, (topic[0] * 1000003 + w[0]) * 11 + 8)
+        hp = ((cur * 2654435761 + 99) ^ ((cur >> 13) * 0x9E3779B1)) & 0x7FFFFFFFFFFF
+        sp_ = ((hp ^ (hp >> 17)) * 0x2545F491) & MASK
+        n0 = t2[0, sp_]
+        for a in range(A):
+            prior = (P2[0, sp_, a] + 0.05) / (n0 + 0.05 * A)
+            lp[a] = np.log(prior)
+        for j in range(NWIT):
+            h = (((clues[j] + 3) * 1000003) ^ (cur * 2654435761 + j)) & 0x7FFFFFFFFFFF
+            s = ((h ^ (h >> 17)) * 0x2545F491) & MASK
+            slots[j] = s
+            n = tot[j, s]
+            pjx[j] = -1.0
+            if n > 0:
+                wgt = 2.0 * alpha * cred[j, s]  # credibility learned per witness and situation
+                for a in range(A):
+                    prior = (P2[0, sp_, a] + 0.05) / (n0 + 0.05 * A)
+                    pj = (T[j, s, a] + 4.0 * prior) / (n + 4.0)  # a witness that saw little stays near the prior
+                    lp[a] += wgt * (np.log(pj) - np.log(prior))
+        best = lp.max()
+        z = 0.0
+        for a in range(A):
+            p[a] = np.exp(lp[a] - best)
+            z += p[a]
+        for a in range(A):
+            p[a] = 0.995 * p[a] / z + 0.005 / A
+        x = X[i]
+        bits[i] = safe_bits(p[x])
+        prx = (P2[0, sp_, x] + 0.05) / (n0 + 0.05 * A)
+        for j in range(NWIT):
+            s = slots[j]
+            n = tot[j, s]
+            if n > 0:
+                pj = (T[j, s, x] + 4.0 * prx) / (n + 4.0)
+                c = cred[j, s]
+                nc = c * pj / (c * pj + (1 - c) * prx)
+                cred[j, s] = 0.9 * nc + 0.05
+        P2[0, sp_, x] += 1
+        t2[0, sp_] += 1
+        for j in range(NWIT):
+            T[j, slots[j], x] += 1
+            tot[j, slots[j]] += 1
+        if x == eot:
+            w[:] = 0
+            topic[:] = 0
+            cur = 0
+            plen = 0
+        elif x == space:
+            if cur != 0:
+                if plen >= 4:
+                    topic[1] = topic[0]
+                    topic[0] = cur
+                w[3], w[2], w[1], w[0] = w[2], w[1], w[0], cur
+            cur = 0
+            plen = 0
+            l1 = 0
+            l2 = 0
+        else:
+            cur = (cur * 131 + x + 1) & 0x7FFFFFFFFFFF
+            plen += 1
+            l2, l1 = l1, x + 1
+    return bits

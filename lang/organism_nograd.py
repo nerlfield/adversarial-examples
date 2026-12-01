@@ -42,6 +42,7 @@ NR = 18
 JB = 20                # jury witness table bits
 NJ = 6                 # witnesses
 JALPHA = 0.4
+JCRED = False          # learned witness credibility: helps a bare ensemble, not under the market
 
 
 # ------------------------------------------------------------------------------------------ hashing
@@ -224,7 +225,7 @@ def jury_slots(rs, js):
 
 
 @njit(cache=True)
-def jury_predict(rs, A, jT, jtot, js, out):
+def jury_predict(rs, A, jT, jtot, jcr, js, out):
     """Jury of witnesses (naive Bayes): each witness's testimony, smoothed toward the spelling prior,
     is multiplied in as independent evidence (tempered by JALPHA)."""
     jury_slots(rs, js)
@@ -238,9 +239,10 @@ def jury_predict(rs, A, jT, jtot, js, out):
         s = js[j]
         n = jtot[s]
         if n > 0:
+            wgt = 2.0 * JALPHA * jcr[s] if JCRED else JALPHA
             for a in range(A):
                 pj = (jT[s, a] + 4.0 * prior[a]) / (n + 4.0)
-                out[a] += JALPHA * (np.log(pj) - np.log(prior[a]))
+                out[a] += wgt * (np.log(pj) - np.log(prior[a]))
     best = -1e30
     for a in range(A):
         if out[a] > best:
@@ -254,7 +256,17 @@ def jury_predict(rs, A, jT, jtot, js, out):
 
 
 @njit(cache=True)
-def jury_learn(jT, jtot, js, x):
+def jury_learn(jT, jtot, jcr, js, x):
+    sp = js[NJ]
+    prx = (jT[sp, x] + 0.05) / (jtot[sp] + 0.05 * jT.shape[1])
+    for j in range(NJ if JCRED else 0):  # witnesses whose testimony beat the prior gain credibility
+        s = js[j]
+        n = jtot[s]
+        if n > 0:
+            pj = (jT[s, x] + 4.0 * prx) / (n + 4.0)
+            c = jcr[s]
+            nc = c * pj / (c * pj + (1 - c) * prx)
+            jcr[s] = 0.9 * nc + 0.05
     for j in range(NJ + 1):
         s = js[j]
         if jT[s, x] >= 255:
@@ -464,7 +476,7 @@ def claim(tags, T, tot, uq, s, t):
 
 @njit(cache=True)
 def run_feed(H, n0, n1, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, fT, ftot, flast, sT, stot,
-             suq, gC, gE, gb, hist, mok, ctag, wtag, stag, mh, mt, ccr, jT, jtot, W, uni, decay, ext, record=True):
+             suq, gC, gE, gb, hist, mok, ctag, wtag, stag, mh, mt, ccr, jT, jtot, jcr, W, uni, decay, ext, record=True):
     """Predict-then-learn over H[n0:n1]. Returns bits per char (prequential)."""
     P = np.zeros((NT, A))
     Q = np.zeros((7, A))
@@ -487,7 +499,7 @@ def run_feed(H, n0, n1, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, 
             for a in range(A):
                 P[6, a] = 0.97 * ext[n - n0, a] + 0.03 * P[0, a]
         else:  # no cortex: slot 6 holds the jury of witnesses
-            jury_predict(rs, A, jT, jtot, js, P[6])
+            jury_predict(rs, A, jT, jtot, jcr, js, P[6])
         rows = market_mix(P, W, H, n, A, p, Q, rs[R_MLEN] if rs[R_MPTR] >= 0 else 0)
         c1 = H[n - 1] if n > 0 else A
         metacog(p, A, c1, mh, mt, pc)
@@ -551,7 +563,7 @@ def run_feed(H, n0, n1, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, 
                 v = gC[gsl[f], d] + eta * force
                 gC[gsl[f], d] = min(3.0, max(-3.0, v))
         if ext[n - n0, 0] < 0:
-            jury_learn(jT, jtot, js, x)
+            jury_learn(jT, jtot, jcr, js, x)
         uni[x] += 1
         advance_running(H, n, x, rs, eot, space, hist, record)
     return bits
@@ -559,7 +571,7 @@ def run_feed(H, n0, n1, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, 
 
 @njit(cache=True)
 def step_dist(H, n, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, fT, ftot, flast, sT, stot, suq,
-              gC, gE, gb, hist, mok, ctag, wtag, stag, mh, mt, ccr, jT, jtot, W, uni, decay, ext_row, p):
+              gC, gE, gb, hist, mok, ctag, wtag, stag, mh, mt, ccr, jT, jtot, jcr, W, uni, decay, ext_row, p):
     """Market distribution for the char at position n (no learning)."""
     P = np.zeros((NT, A))
     Q = np.zeros((7, A))
@@ -578,7 +590,7 @@ def step_dist(H, n, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, fT, 
             P[6, a] = 0.97 * ext_row[a] + 0.03 * P[0, a]
     else:
         js = np.zeros(NJ + 1, np.int64)
-        jury_predict(rs, A, jT, jtot, js, P[6])
+        jury_predict(rs, A, jT, jtot, jcr, js, P[6])
     market_mix(P, W, H, n, A, p, Q, rs[R_MLEN] if rs[R_MPTR] >= 0 else 0)
     pc = np.zeros(A)
     metacog(p, A, H[n - 1] if n > 0 else A, mh, mt, pc)
@@ -703,6 +715,7 @@ class Organism:
         self.mok = np.ones((64, 2))
         self.jT = np.zeros(((NJ + 1) << JB, A), np.uint8)
         self.jtot = np.zeros((NJ + 1) << JB, np.float32)
+        self.jcr = np.full((NJ + 1) << JB, 0.5, np.float32)
         self.mh = np.zeros((A + 1, 33))
         self.mt = np.zeros((A + 1, 33))
         self.W = np.ones((1 + (A + 1) + (A + 1) ** 2 + 32 + 1, NT)) / NT
@@ -761,7 +774,7 @@ class Organism:
     def _state(self):
         return (self.cT, self.ctot, self.cuq, self.cseen, self.wT, self.wtot, self.wuq, self.fT, self.ftot,
                 self.flast, self.sT, self.stot, self.suq, self.gC, self.gE, self.gb, self.hist, self.mok,
-                self.ctag, self.wtag, self.stag, self.mh, self.mt, self.ccr, self.jT, self.jtot)
+                self.ctag, self.wtag, self.stag, self.mh, self.mt, self.ccr, self.jT, self.jtot, self.jcr)
 
     # learning
     def feed(self, text, chunk=None, learn_cortex=True):
@@ -882,7 +895,7 @@ class Organism:
 
     # persistence
     FIELDS = ["cT", "ctot", "cuq", "cseen", "wT", "wtot", "wuq", "fT", "ftot", "flast", "sT", "stot", "suq",
-              "gC", "gE", "gb", "hist", "mok", "ctag", "wtag", "stag", "mh", "mt", "ccr", "jT", "jtot", "W", "uni", "decay", "rs"]
+              "gC", "gE", "gb", "hist", "mok", "ctag", "wtag", "stag", "mh", "mt", "ccr", "jT", "jtot", "jcr", "W", "uni", "decay", "rs"]
 
     def save(self, path):
         import torch
