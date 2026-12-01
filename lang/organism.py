@@ -24,12 +24,13 @@ from numba import njit
 
 ACAP = 128            # alphabet capacity (ids); the last id is "unknown"
 NT = 7                # traders (6 = cortex, an online LSTM fed in from outside numba)
-O = 6                 # crystal orders 0..O
-ORD_BITS = np.array([0, 7, 14, 20, 21, 21, 21])
+O = 8                 # crystal orders 0..O
+ORD_BITS = np.array([0, 7, 14, 20, 21, 21, 21, 21, 21])
 ORD_OFF = np.concatenate([[0], np.cumsum(1 << ORD_BITS)])
 WB, SB, GB = 20, 20, 18   # word / story / gravity table bits
 CB, NS, CO = 16, 3, 3     # contagion: table bits, speeds, orders (2,3,4)
 DIM = 64
+NGF = 8               # gravity features
 HB = 22               # deja vu hash table bits
 # running state indices
 R_CUR, R_W1, R_W2, R_PLEN, R_NREC, R_STORY, R_MPTR, R_MLEN = range(8)
@@ -84,7 +85,7 @@ def predict(H, n, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, fT, ft
         s = ORD_OFF[o] + (h & ((1 << ORD_BITS[o]) - 1))
         slots[o] = s
         tg[o] = tagof(h)
-        if o == 0 or (cseen[s] >= 3 and ctag[s] == tg[o]):
+        if o == 0 or (cseen[s] >= 1 and ctag[s] == tg[o]):
             top = o
     for a in range(A):
         P[0, a] = uni[a] / us
@@ -172,7 +173,8 @@ def predict(H, n, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, fT, ft
         gsl[o - 1] = (o - 1) * (1 << GB) + (hctx(H, n, o, 101) & ((1 << GB) - 1))
     gsl[5] = 5 * (1 << GB) + (mix64(rs[R_W1], rs[R_CUR] + 5) & ((1 << GB) - 1))
     gsl[6] = 6 * (1 << GB) + (mix64(0, rs[R_CUR] + 7) & ((1 << GB) - 1))
-    for f in range(7):
+    gsl[7] = 7 * (1 << GB) + (mix64(rs[R_W2] * 31 + rs[R_W1], rs[R_CUR] + 9) & ((1 << GB) - 1))
+    for f in range(NGF):
         for d in range(DIM):
             g[d] += gC[gsl[f], d]
     best = -1e30
@@ -193,18 +195,22 @@ def predict(H, n, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, fT, ft
 
 
 @njit(cache=True)
-def market_mix(P, W, H, n, A, p, Q):
-    """Exchange of exchanges: a global exchange, one per previous char, one per previous two chars;
-    each mixes the traders by its wallets, the top exchange mixes the three by its own wallets.
-    W rows: 0 = global, 1..A+1 = by previous char, A+2.. = by previous two chars, last row = top."""
+def market_mix(P, W, H, n, A, p, Q, mlen):
+    """Exchange of exchanges. Linear exchanges (wealth-weighted average of traders): global, by previous char,
+    by previous two chars, by length of the current deja-vu match. Plus one geometric exchange (traders'
+    probabilities multiplied, like independent evidence, weighted by the previous-char wallets, sharpened 1.4x).
+    The top row's first 5 wallets weigh the 5 exchanges.
+    Rows: 0 global | 1..A+1 by prev char | then by prev two chars | then 32 rows by match length | top."""
     c1 = H[n - 1] if n > 0 else A
     c2 = H[n - 2] if n > 1 else A
-    rows = (0, 1 + c1, A + 2 + c2 * (A + 1) + c1)
+    rows = (0, 1 + c1, A + 2 + c2 * (A + 1) + c1, A + 2 + (A + 1) ** 2 + min(mlen, 31))
     top = W.shape[0] - 1
-    vs = W[top, 0] + W[top, 1] + W[top, 2]
+    vs = 0.0
+    for m in range(5):
+        vs += W[top, m]
     for a in range(A):
         p[a] = 0.0
-    for m in range(3):
+    for m in range(4):
         r = rows[m]
         ws = 0.0
         for t in range(NT):
@@ -215,25 +221,86 @@ def market_mix(P, W, H, n, A, p, Q):
                 v += W[r, t] * P[t, a]
             Q[m, a] = v / ws
             p[a] += W[top, m] / vs * Q[m, a]
+    for g in range(1):  # geometric exchange: (wallet row, sharpening); more variants did not pay off
+        r = rows[1] if g != 1 else rows[2]
+        sharp = 1.4 if g < 2 else 2.2
+        ws = 0.0
+        for t in range(NT):
+            ws += W[r, t]
+        best = -1e30
+        for a in range(A):
+            v = 0.0
+            for t in range(NT):
+                v += (W[r, t] / ws) * np.log(P[t, a] + 1e-12)
+            Q[4 + g, a] = sharp * v
+            if Q[4 + g, a] > best:
+                best = Q[4 + g, a]
+        z = 0.0
+        for a in range(A):
+            Q[4 + g, a] = np.exp(Q[4 + g, a] - best)
+            z += Q[4 + g, a]
+        for a in range(A):
+            Q[4 + g, a] = Q[4 + g, a] / z * 0.999 + 0.001 / A
+            p[a] += W[top, 4 + g] / vs * Q[4 + g, a]
     return rows
+
+
+NBK = 33
+
+
+@njit(cache=True)
+def bucket(q):
+    """log-spaced confidence bucket 0..32"""
+    if q <= 1e-6:
+        return 0
+    b = int(32 + 2.3 * np.log2(q))  # q=1 -> 32, q=2^-14 -> ~0
+    return min(NBK - 1, max(0, b))
+
+
+@njit(cache=True)
+def metacog(p, A, c1, mh, mt, out):
+    """Replace each probability by how often this situation (previous char, confidence bucket) was right,
+    then average with the original. Returns the calibrated distribution in out."""
+    z = 0.0
+    for a in range(A):
+        b = bucket(p[a])
+        r = (mh[c1, b] + 0.5) / (mt[c1, b] + 1.0) if mt[c1, b] > 0 else p[a]
+        out[a] = r
+        z += r
+    for a in range(A):
+        out[a] = 0.5 * p[a] + 0.5 * out[a] / z
+
+
+@njit(cache=True)
+def metacog_learn(p, A, c1, x, mh, mt):
+    for a in range(A):
+        b = bucket(p[a])
+        mt[c1, b] += 1.0
+        if a == x:
+            mh[c1, b] += 1.0
+    if mt[c1, NBK - 1] > 60000:
+        for b in range(NBK):
+            mt[c1, b] *= 0.5
+            mh[c1, b] *= 0.5
 
 
 @njit(cache=True)
 def market_learn(P, W, rows, x, p, Q):
     top = W.shape[0] - 1
-    for m in range(3):
+    vs = 0.0
+    for m in range(5):
         W[top, m] *= Q[m, x] / p[x]
-    vs = W[top, 0] + W[top, 1] + W[top, 2]
-    for m in range(3):
-        W[top, m] = 0.999 * W[top, m] / vs + 0.001 / 3
-    for m in range(3):
+        vs += W[top, m]
+    for m in range(5):
+        W[top, m] = 0.999 * W[top, m] / vs + 0.001 / 5
+    for m in range(4):
         r = rows[m]
         s = 0.0
         for t in range(NT):
-            W[r, t] *= P[t, x] / Q[m, x]
+            W[r, t] *= (P[t, x] / Q[m, x]) ** 0.25
             s += W[r, t]
         for t in range(NT):
-            W[r, t] = 0.998 * W[r, t] / s + 0.002 / NT
+            W[r, t] = 0.98 * W[r, t] / s + 0.02 / NT
 
 
 # ---------------------------------------------------------------------------------- state advance
@@ -318,32 +385,36 @@ def claim(tags, T, tot, uq, s, t):
 
 @njit(cache=True)
 def run_feed(H, n0, n1, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, fT, ftot, flast, sT, stot,
-             suq, gC, gE, gb, hist, mok, ctag, wtag, stag, W, uni, decay, ext):
+             suq, gC, gE, gb, hist, mok, ctag, wtag, stag, mh, mt, W, uni, decay, ext):
     """Predict-then-learn over H[n0:n1]. Returns bits per char (prequential)."""
     P = np.zeros((NT, A))
-    Q = np.zeros((3, A))
+    Q = np.zeros((7, A))
     p = np.zeros(A)
     slots = np.zeros(O + 1, np.int64)
     wsl = np.zeros(2, np.int64)
     fsl = np.zeros(NS * CO, np.int64)
     ssl = np.zeros(6, np.int64)
-    gsl = np.zeros(7, np.int64)
+    gsl = np.zeros(NGF, np.int64)
     tg = np.zeros(O + 3 + 6, np.uint16)
+    pc = np.zeros(A)
     bits = np.zeros(n1 - n0)
-    eta = 0.01
+    eta = 0.03
     for n in range(n0, n1):
         g = predict(H, n, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, fT, ftot, flast, sT, stot,
                     suq, gC, gE, gb, hist, mok, P, slots, wsl, fsl, ssl, gsl, decay, uni, ctag, wtag, stag, tg)
-        for a in range(A):
-            P[6, a] = 0.97 * ext[n - n0, a] + 0.03 * P[0, a]
-        rows = market_mix(P, W, H, n, A, p, Q)
+        for a in range(A):  # negative ext = no cortex: the slot echoes the context memory
+            P[6, a] = 0.97 * ext[n - n0, a] + 0.03 * P[0, a] if ext[n - n0, 0] >= 0 else P[0, a]
+        rows = market_mix(P, W, H, n, A, p, Q, rs[R_MLEN] if rs[R_MPTR] >= 0 else 0)
+        c1 = H[n - 1] if n > 0 else A
+        metacog(p, A, c1, mh, mt, pc)
         x = H[n]
-        bits[n - n0] = -np.log2(max(p[x], 1e-9))
+        bits[n - n0] = -np.log2(max(pc[x], 1e-9))
+        metacog_learn(p, A, c1, x, mh, mt)
         market_learn(P, W, rows, x, p, Q)
         # crystal (nucleation: write only up to one order above the deepest crystallized context)
         top = 0
         for o in range(O + 1):
-            if o == 0 or (cseen[slots[o]] >= 3 and ctag[slots[o]] == tg[o]):
+            if o == 0 or (cseen[slots[o]] >= 1 and ctag[slots[o]] == tg[o]):
                 top = o
         for o in range(O + 1):
             if ctag[slots[o]] != tg[o]:
@@ -374,12 +445,12 @@ def run_feed(H, n0, n1, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, 
             if abs(err) > 1e-4:
                 gb[a] += eta * 0.1 * err
                 for d in range(DIM):
-                    gE[a, d] += eta * 0.2 * err * g[d] / 7
+                    gE[a, d] += eta * 0.2 * err * g[d] / NGF
         for d in range(DIM):
             force = gE[x, d]
             for a in range(A):
                 force -= P[5, a] * gE[a, d]
-            for f in range(7):
+            for f in range(NGF):
                 v = gC[gsl[f], d] + eta * force
                 gC[gsl[f], d] = min(3.0, max(-3.0, v))
         uni[x] += 1
@@ -389,22 +460,26 @@ def run_feed(H, n0, n1, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, 
 
 @njit(cache=True)
 def step_dist(H, n, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, fT, ftot, flast, sT, stot, suq,
-              gC, gE, gb, hist, mok, ctag, wtag, stag, W, uni, decay, ext_row, p):
+              gC, gE, gb, hist, mok, ctag, wtag, stag, mh, mt, W, uni, decay, ext_row, p):
     """Market distribution for the char at position n (no learning)."""
     P = np.zeros((NT, A))
-    Q = np.zeros((3, A))
+    Q = np.zeros((7, A))
     slots = np.zeros(O + 1, np.int64)
     wsl = np.zeros(2, np.int64)
     fsl = np.zeros(NS * CO, np.int64)
     ssl = np.zeros(6, np.int64)
-    gsl = np.zeros(7, np.int64)
+    gsl = np.zeros(NGF, np.int64)
     tg = np.zeros(O + 3 + 6, np.uint16)
     flast_copy = flast  # contagion decay is lazy and idempotent; reading is safe
     predict(H, n, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, fT, ftot, flast_copy, sT, stot, suq,
             gC, gE, gb, hist, mok, P, slots, wsl, fsl, ssl, gsl, decay, uni, ctag, wtag, stag, tg)
     for a in range(A):
-        P[6, a] = 0.97 * ext_row[a] + 0.03 * P[0, a]
-    market_mix(P, W, H, n, A, p, Q)
+        P[6, a] = 0.97 * ext_row[a] + 0.03 * P[0, a] if ext_row[0] >= 0 else P[0, a]
+    market_mix(P, W, H, n, A, p, Q, rs[R_MLEN] if rs[R_MPTR] >= 0 else 0)
+    pc = np.zeros(A)
+    metacog(p, A, H[n - 1] if n > 0 else A, mh, mt, pc)
+    for a in range(A):
+        p[a] = pc[a]
 
 
 # ------------------------------------------------------------------------------------------- class
@@ -433,12 +508,14 @@ class Organism:
         self.stag = np.zeros(1 << SB, np.uint16)
         self.stot = np.zeros(1 << SB, np.float32)
         self.suq = np.zeros(1 << SB, np.float32)
-        self.gC = np.zeros((7 << GB, DIM), np.float32)
+        self.gC = np.zeros((NGF << GB, DIM), np.float32)
         self.gE = np.random.RandomState(9).randn(A, DIM) * 0.05
         self.gb = np.zeros(A)
         self.hist = np.full(1 << HB, -1, np.int64)
         self.mok = np.ones((64, 2))
-        self.W = np.ones((1 + (A + 1) + (A + 1) ** 2 + 1, NT)) / NT
+        self.mh = np.zeros((A + 1, 33))
+        self.mt = np.zeros((A + 1, 33))
+        self.W = np.ones((1 + (A + 1) + (A + 1) ** 2 + 32 + 1, NT)) / NT
         self.uni = np.ones(A)
         self.decay = np.array([0.998, 0.9998, 0.99998])
         self.H = np.zeros(capacity, np.uint8)
@@ -494,7 +571,7 @@ class Organism:
     def _state(self):
         return (self.cT, self.ctot, self.cuq, self.cseen, self.wT, self.wtot, self.wuq, self.fT, self.ftot,
                 self.flast, self.sT, self.stot, self.suq, self.gC, self.gE, self.gb, self.hist, self.mok,
-                self.ctag, self.wtag, self.stag)
+                self.ctag, self.wtag, self.stag, self.mh, self.mt)
 
     # learning
     def feed(self, text, chunk=None, learn_cortex=True):
@@ -511,7 +588,7 @@ class Organism:
             n0 = self.n
             self.H[n0:n0 + len(part)] = part
             if not self.use_cortex:
-                ext = np.full((len(part), self.A), 1.0 / self.A)
+                ext = np.full((len(part), self.A), -1.0)
                 bits.append(run_feed(self.H, n0, n0 + len(part), self.rs, self.A, self.eot, self.space,
                                      *self._state(), self.W, self.uni, self.decay, ext))
                 self.n += len(part)
@@ -533,6 +610,15 @@ class Organism:
             self.n += len(part)
         self.seen_chars += len(ids)
         return np.concatenate(bits) if bits else np.zeros(0)
+
+    def teach(self, text, repeats=3):
+        """Learn a fact the way people do: say it to yourself a few times. The first reading is scored
+        (how surprising it was); the rehearsals push it into long-term context memory, which only keeps
+        long contexts seen at least 3 times."""
+        first = self.feed(text)
+        for _ in range(repeats - 1):
+            self.feed(text, learn_cortex=False)
+        return first
 
     def surprise(self, text):
         """bits per char on text WITHOUT keeping anything learned from it (held-out evaluation).
@@ -561,7 +647,7 @@ class Organism:
                 self.H[n0 + k] = x
                 advance_running(self.H, n0 + k, x, rs, self.eot, self.space, self.hist, False)
             seq = np.concatenate([[prev], ids]).astype(np.int64)
-            ext = np.full(self.A, 1.0 / self.A)
+            ext = np.full(self.A, -1.0)
             if self.use_cortex:
                 logits, state = self._cortex_probs(torch.as_tensor(seq)[None], state)
                 ext = torch.softmax(logits[-1], -1).double().numpy()
@@ -587,7 +673,7 @@ class Organism:
 
     # persistence
     FIELDS = ["cT", "ctot", "cuq", "cseen", "wT", "wtot", "wuq", "fT", "ftot", "flast", "sT", "stot", "suq",
-              "gC", "gE", "gb", "hist", "mok", "ctag", "wtag", "stag", "W", "uni", "decay", "rs"]
+              "gC", "gE", "gb", "hist", "mok", "ctag", "wtag", "stag", "mh", "mt", "W", "uni", "decay", "rs"]
 
     def save(self, path):
         import torch
