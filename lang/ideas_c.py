@@ -1406,3 +1406,188 @@ def unlearn(X, A, w_neg):
                         T[o, s, y] -= w_neg
                         tot[o, s] -= w_neg
     return bits
+
+
+# 45. CAST LIST: an explicit story-local lexicon. Every word said in the current story is kept; while a word is
+#     being typed, the lexicon proposes continuations of the already-typed prefix in proportion to how often each
+#     matching word was said in this story. How much to trust it is learned per prefix length (hit/miss counts).
+@njit(cache=True)
+def cast(X, A, space, eot):
+    N, O = len(X), 5
+    T = np.zeros((O + 1, S, A), np.float32)
+    tot = np.zeros((O + 1, S), np.float32)
+    uniq = np.zeros((O + 1, S), np.float32)
+    MAXW, MAXL = 512, 24
+    lex = np.zeros((MAXW, MAXL), np.int16)
+    lexlen = np.zeros(MAXW, np.int64)
+    lexcnt = np.zeros(MAXW, np.float64)
+    nlex = 0
+    cur = np.zeros(MAXL, np.int16)
+    clen = 0
+    trust = np.ones((MAXL + 1, 2))
+    slots = np.zeros(O + 1, np.int64)
+    bits = np.zeros(N)
+    p = np.zeros(A)
+    q = np.zeros(A)
+    for i in range(N):
+        for o in range(O + 1):
+            slots[o] = ctx_slot(X, i, o, 181)
+        wb_blend(T, tot, uniq, slots, O, A, p)
+        # lexicon proposal
+        for a in range(A):
+            q[a] = 0.0
+        qs = 0.0
+        prev = X[i - 1] if i > 0 else space
+        at_word = clen > 0 or prev == space or prev == eot or prev < 0
+        if at_word and clen < MAXL:
+            for w in range(nlex):
+                L = lexlen[w]
+                if L < clen:
+                    continue
+                ok = True
+                for j in range(clen):
+                    if lex[w, j] != cur[j]:
+                        ok = False
+                        break
+                if ok:
+                    nxt = lex[w, clen] if clen < L else space
+                    q[nxt] += lexcnt[w]
+                    qs += lexcnt[w]
+        x = X[i]
+        if qs > 0:
+            c = trust[min(clen, MAXL), 0] / (trust[min(clen, MAXL), 0] + trust[min(clen, MAXL), 1])
+            px = 0.0
+            for a in range(A):
+                p[a] = (1 - c) * p[a] + c * q[a] / qs
+            best = 0
+            for a in range(A):
+                if q[a] > q[best]:
+                    best = a
+            trust[min(clen, MAXL), 0 if q[x] > 0 else 1] += 1
+        bits[i] = safe_bits(p[x])
+        for o in range(O + 1):
+            upd(T, tot, uniq, o, slots[o], x, 1.0)
+        if x == eot:
+            nlex = 0
+            clen = 0
+        elif x == space or x < 0 or not (x != space):
+            pass
+        is_letter_like = x != space and x != eot
+        if not is_letter_like:
+            if clen > 0:
+                found = -1
+                for w in range(nlex):
+                    if lexlen[w] == clen:
+                        same = True
+                        for j in range(clen):
+                            if lex[w, j] != cur[j]:
+                                same = False
+                                break
+                        if same:
+                            found = w
+                            break
+                if found < 0 and nlex < MAXW:
+                    found = nlex
+                    nlex += 1
+                    for j in range(clen):
+                        lex[found, j] = cur[j]
+                    lexlen[found] = clen
+                if found >= 0:
+                    lexcnt[found] += 1
+            clen = 0
+        else:
+            if clen < MAXL:
+                cur[clen] = x
+            clen += 1
+    return bits
+
+
+@njit(cache=True)
+def cast2(X, A, space, eot, letter):
+    N, O = len(X), 5
+    T = np.zeros((O + 1, S, A), np.float32)
+    tot = np.zeros((O + 1, S), np.float32)
+    uniq = np.zeros((O + 1, S), np.float32)
+    MAXW, MAXL = 512, 24
+    lex = np.zeros((MAXW, MAXL), np.int16)
+    lexlen = np.zeros(MAXW, np.int64)
+    lexcnt = np.zeros(MAXW, np.float64)
+    nlex = 0
+    cur = np.zeros(MAXL, np.int16)
+    clen = 0
+    trust = np.ones((MAXL + 1, 2))
+    slots = np.zeros(O + 1, np.int64)
+    bits = np.zeros(N)
+    p = np.zeros(A)
+    q = np.zeros(A)
+    for i in range(N):
+        for o in range(O + 1):
+            slots[o] = ctx_slot(X, i, o, 181)
+        wb_blend(T, tot, uniq, slots, O, A, p)
+        # lexicon proposal
+        for a in range(A):
+            q[a] = 0.0
+        qs = 0.0
+        prev = X[i - 1] if i > 0 else space
+        at_word = clen > 0 or not letter[prev]
+        if at_word and clen < MAXL:
+            for w in range(nlex):
+                L = lexlen[w]
+                if L < clen:
+                    continue
+                ok = True
+                for j in range(clen):
+                    if lex[w, j] != cur[j]:
+                        ok = False
+                        break
+                if ok:
+                    nxt = lex[w, clen] if clen < L else space
+                    q[nxt] += lexcnt[w]
+                    qs += lexcnt[w]
+        x = X[i]
+        if qs > 0:
+            c = trust[min(clen, MAXL), 0] / (trust[min(clen, MAXL), 0] + trust[min(clen, MAXL), 1])
+            px = 0.0
+            for a in range(A):
+                p[a] = (1 - c) * p[a] + c * q[a] / qs
+            best = 0
+            for a in range(A):
+                if q[a] > q[best]:
+                    best = a
+            trust[min(clen, MAXL), 0 if q[x] > 0 else 1] += 1
+        bits[i] = safe_bits(p[x])
+        for o in range(O + 1):
+            upd(T, tot, uniq, o, slots[o], x, 1.0)
+        if x == eot:
+            nlex = 0
+            clen = 0
+        elif x == space or x < 0 or not (x != space):
+            pass
+        is_letter_like = letter[x]
+        if not is_letter_like:
+            if clen > 0:
+                found = -1
+                for w in range(nlex):
+                    if lexlen[w] == clen:
+                        same = True
+                        for j in range(clen):
+                            if lex[w, j] != cur[j]:
+                                same = False
+                                break
+                        if same:
+                            found = w
+                            break
+                if found < 0 and nlex < MAXW:
+                    found = nlex
+                    nlex += 1
+                    for j in range(clen):
+                        lex[found, j] = cur[j]
+                    lexlen[found] = clen
+                if found >= 0:
+                    lexcnt[found] += 1
+            clen = 0
+        else:
+            if clen < MAXL:
+                cur[clen] = x
+            clen += 1
+    return bits

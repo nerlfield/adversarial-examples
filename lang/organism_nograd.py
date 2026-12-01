@@ -23,7 +23,8 @@ import numpy as np
 from numba import njit
 
 ACAP = 128            # alphabet capacity (ids); the last id is "unknown"
-NT = 8                # traders (6 = cortex or jury, 7 = infant chunks)
+NT = 9                # traders (6 = cortex or jury, 7 = infant chunks, 8 = cast list)
+MAXW, MAXL = 512, 24  # cast list: words per story, letters per word
 KB, NCH = 20, 3        # chunk tables
 CUT = 2.0              # bits of surprise at which the stream is cut into a new chunk
 O = 8                 # crystal orders 0..O
@@ -318,6 +319,87 @@ def chunk_advance(rs, x, surprise):
 
 
 @njit(cache=True)
+def cast_predict(lex, lexlen, lexcnt, nlex, cur, clen, at_word, ctrust, base, A, space, out):
+    """Cast list: the words already said in this story propose continuations of the typed prefix."""
+    for a in range(A):
+        out[a] = base[a]
+    if not at_word or clen >= MAXL:
+        return
+    q = np.zeros(A)
+    qs = 0.0
+    for w in range(nlex):
+        L = lexlen[w]
+        if L < clen:
+            continue
+        ok = True
+        for j in range(clen):
+            if lex[w, j] != cur[j]:
+                ok = False
+                break
+        if ok:
+            nxt = lex[w, clen] if clen < L else space
+            q[nxt] += lexcnt[w]
+            qs += lexcnt[w]
+    if qs > 0:
+        c = ctrust[clen, 0] / (ctrust[clen, 0] + ctrust[clen, 1])
+        for a in range(A):
+            out[a] = (1 - c) * base[a] + c * q[a] / qs
+
+
+@njit(cache=True)
+def cast_learn(lex, lexlen, lexcnt, cs, cur, x, letter, ctrust, eot, A, space):
+    """cs = [nlex, clen, last_had_proposal]; update trust and the story lexicon after char x."""
+    nlex, clen = cs[0], cs[1]
+    if cs[2] == 1:
+        # did the lexicon contain x as a proposal? recompute cheaply: any matching word continues with x
+        hit = False
+        for w in range(nlex):
+            L = lexlen[w]
+            if L < clen:
+                continue
+            ok = True
+            for j in range(clen):
+                if lex[w, j] != cur[j]:
+                    ok = False
+                    break
+            if ok and ((lex[w, clen] if clen < L else space) == x):
+                hit = True
+                break
+        ctrust[min(clen, MAXL - 1), 0 if hit else 1] += 1
+    if x == eot:
+        cs[0] = 0
+        cs[1] = 0
+        return
+    if not letter[x]:
+        if clen > 0 and clen <= MAXL:
+            found = -1
+            for w in range(nlex):
+                if lexlen[w] == clen:
+                    same = True
+                    for j in range(clen):
+                        if lex[w, j] != cur[j]:
+                            same = False
+                            break
+                    if same:
+                        found = w
+                        break
+            if found < 0 and nlex < MAXW:
+                found = nlex
+                cs[0] = nlex + 1
+                for j in range(clen):
+                    lex[found, j] = cur[j]
+                lexlen[found] = clen
+                lexcnt[found] = 0
+            if found >= 0:
+                lexcnt[found] += 1
+        cs[1] = 0
+    else:
+        if clen < MAXL:
+            cur[clen] = x
+        cs[1] = clen + 1
+
+
+@njit(cache=True)
 def market_mix(P, W, H, n, A, p, Q, mlen):
     """Exchange of exchanges. Linear exchanges (wealth-weighted average of traders): global, by previous char,
     by previous two chars, by length of the current deja-vu match. Plus one geometric exchange (traders'
@@ -529,7 +611,7 @@ def claim(tags, T, tot, uq, s, t):
 
 @njit(cache=True)
 def run_feed(H, n0, n1, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, fT, ftot, flast, sT, stot,
-             suq, gC, gE, gb, hist, mok, ctag, wtag, stag, mh, mt, ccr, jT, jtot, jcr, kT, ktot, kuq, ktag, W, uni, decay, ext, record=True):
+             suq, gC, gE, gb, hist, mok, ctag, wtag, stag, mh, mt, ccr, jT, jtot, jcr, kT, ktot, kuq, ktag, lex, lexlen, lexcnt, cs, ccur, ctrust, letter, W, uni, decay, ext, record=True):
     """Predict-then-learn over H[n0:n1]. Returns bits per char (prequential)."""
     P = np.zeros((NT, A))
     Q = np.zeros((8, A))
@@ -556,6 +638,10 @@ def run_feed(H, n0, n1, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, 
         else:  # no cortex: slot 6 holds the jury of witnesses
             jury_predict(rs, A, jT, jtot, jcr, js, P[6])
         chunk_predict(rs, A, kT, ktot, kuq, ktag, ks, tgk, P[0], P[7])
+        prevc = H[n - 1] if n > 0 else eot
+        at_word = cs[1] > 0 or not letter[prevc]
+        cast_predict(lex, lexlen, lexcnt, cs[0], ccur, cs[1], at_word, ctrust, P[0], A, space, P[8])
+        cs[2] = 1 if at_word else 0
         rows = market_mix(P, W, H, n, A, p, Q, rs[R_MLEN] if rs[R_MPTR] >= 0 else 0)
         c1 = H[n - 1] if n > 0 else A
         metacog(p, A, c1, mh, mt, pc)
@@ -624,6 +710,7 @@ def run_feed(H, n0, n1, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, 
             if claim(ktag, kT, ktot, kuq, ks[k], tgk[k]):
                 wb_upd(kT, ktot, kuq, ks[k], x, 1.0)
         chunk_advance(rs, x, bits[n - n0])
+        cast_learn(lex, lexlen, lexcnt, cs, ccur, x, letter, ctrust, eot, A, space)
         uni[x] += 1
         advance_running(H, n, x, rs, eot, space, hist, record)
     return bits
@@ -631,7 +718,7 @@ def run_feed(H, n0, n1, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, 
 
 @njit(cache=True)
 def step_dist(H, n, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, fT, ftot, flast, sT, stot, suq,
-              gC, gE, gb, hist, mok, ctag, wtag, stag, mh, mt, ccr, jT, jtot, jcr, kT, ktot, kuq, ktag, W, uni, decay, ext_row, p):
+              gC, gE, gb, hist, mok, ctag, wtag, stag, mh, mt, ccr, jT, jtot, jcr, kT, ktot, kuq, ktag, lex, lexlen, lexcnt, cs, ccur, ctrust, letter, W, uni, decay, ext_row, p):
     """Market distribution for the char at position n (no learning)."""
     P = np.zeros((NT, A))
     Q = np.zeros((8, A))
@@ -654,6 +741,9 @@ def step_dist(H, n, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, fT, 
     ks = np.zeros(NCH, np.int64)
     tgk = np.zeros(NCH, np.uint16)
     chunk_predict(rs, A, kT, ktot, kuq, ktag, ks, tgk, P[0], P[7])
+    prevc = H[n - 1] if n > 0 else eot
+    at_word = cs[1] > 0 or not letter[prevc]
+    cast_predict(lex, lexlen, lexcnt, cs[0], ccur, cs[1], at_word, ctrust, P[0], A, space, P[8])
     market_mix(P, W, H, n, A, p, Q, rs[R_MLEN] if rs[R_MPTR] >= 0 else 0)
     pc = np.zeros(A)
     metacog(p, A, H[n - 1] if n > 0 else A, mh, mt, pc)
@@ -793,6 +883,12 @@ class Organism:
         self.jT = np.zeros(((NJ + 1) << JB, A), np.uint8)
         self.jtot = np.zeros((NJ + 1) << JB, np.float32)
         self.jcr = np.full((NJ + 1) << JB, 0.5, np.float32)
+        self.lex = np.zeros((MAXW, MAXL), np.int16)
+        self.lexlen = np.zeros(MAXW, np.int64)
+        self.lexcnt = np.zeros(MAXW, np.float64)
+        self.cs = np.zeros(3, np.int64)
+        self.ccur = np.zeros(MAXL, np.int16)
+        self.ctrust = np.ones((MAXL, 2))
         self.kT = np.zeros((NCH << KB, A), np.uint8)
         self.ktot = np.zeros(NCH << KB, np.float32)
         self.kuq = np.zeros(NCH << KB, np.float32)
@@ -826,6 +922,12 @@ class Organism:
         return logits, state
 
     # alphabet
+    def letter_mask(self):
+        m = np.zeros(ACAP, np.bool_)
+        for i, c in enumerate(self.chars):
+            m[i] = c.isalpha() or c == "'"
+        return m
+
     @property
     def eot(self):
         return self.chars.index("\x01")
@@ -855,7 +957,8 @@ class Organism:
     def _state(self):
         return (self.cT, self.ctot, self.cuq, self.cseen, self.wT, self.wtot, self.wuq, self.fT, self.ftot,
                 self.flast, self.sT, self.stot, self.suq, self.gC, self.gE, self.gb, self.hist, self.mok,
-                self.ctag, self.wtag, self.stag, self.mh, self.mt, self.ccr, self.jT, self.jtot, self.jcr, self.kT, self.ktot, self.kuq, self.ktag)
+                self.ctag, self.wtag, self.stag, self.mh, self.mt, self.ccr, self.jT, self.jtot, self.jcr, self.kT, self.ktot, self.kuq, self.ktag,
+                self.lex, self.lexlen, self.lexcnt, self.cs, self.ccur, self.ctrust, self.letter_mask())
 
     # learning
     def feed(self, text, chunk=None, learn_cortex=True):
@@ -968,12 +1071,21 @@ class Organism:
             st = list(self._state())
             fT, ftot = self.fT.copy(), self.ftot.copy()
             st[7], st[8], st[9] = fT, ftot, flast
+            # the story's cast list follows the text being written (on copies)
+            lex, lexlen, lexcnt = self.lex.copy(), self.lexlen.copy(), self.lexcnt.copy()
+            cs, ccur, ctrust = self.cs.copy(), self.ccur.copy(), self.ctrust.copy()
+            letter = self.letter_mask()
+            i0 = 31  # position of lex in the state tuple
+            st[i0:i0 + 6] = [lex, lexlen, lexcnt, cs, ccur, ctrust]
+            for k, x in enumerate(ids):
+                cast_learn(lex, lexlen, lexcnt, cs, ccur, x, letter, ctrust, self.eot, self.A, self.space)
             for _ in range(length):
                 step_dist(self.H, n, rs, self.A, self.eot, self.space, *st, self.W, self.uni, self.decay, ext, p)
                 q = p[:-1] ** (1.0 / temperature)
                 x = int(rng.choice(len(q), p=q / q.sum()))
                 self.H[n] = x
                 chunk_advance(rs, x, -np.log2(max(p[x], 1e-9)))
+                cast_learn(lex, lexlen, lexcnt, cs, ccur, x, letter, ctrust, self.eot, self.A, self.space)
                 if working_memory:
                     wm_learn(self.H, n, x, rs, fT, ftot, flast, self.decay)
                 advance_running(self.H, n, x, rs, self.eot, self.space, self.hist, False)
@@ -989,7 +1101,7 @@ class Organism:
 
     # persistence
     FIELDS = ["cT", "ctot", "cuq", "cseen", "wT", "wtot", "wuq", "fT", "ftot", "flast", "sT", "stot", "suq",
-              "gC", "gE", "gb", "hist", "mok", "ctag", "wtag", "stag", "mh", "mt", "ccr", "jT", "jtot", "jcr", "kT", "ktot", "kuq", "ktag", "W", "uni", "decay", "rs"]
+              "gC", "gE", "gb", "hist", "mok", "ctag", "wtag", "stag", "mh", "mt", "ccr", "jT", "jtot", "jcr", "kT", "ktot", "kuq", "ktag", "lex", "lexlen", "lexcnt", "cs", "ccur", "ctrust", "W", "uni", "decay", "rs"]
 
     def save(self, path):
         import torch
