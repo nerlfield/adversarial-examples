@@ -37,7 +37,11 @@ HB = 22               # deja vu hash table bits
 R_CUR, R_W1, R_W2, R_PLEN, R_NREC, R_STORY, R_MPTR, R_MLEN = range(8)
 R_REC = 8             # 6 recent story words
 R_W3 = 14
-NR = 15
+R_L1, R_L2, R_END = 15, 16, 17   # last two letters of the current word, ending of the previous word
+NR = 18
+JB = 20                # jury witness table bits
+NJ = 6                 # witnesses
+JALPHA = 0.4
 
 
 # ------------------------------------------------------------------------------------------ hashing
@@ -207,6 +211,63 @@ def predict(H, n, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, fT, ft
 
 
 @njit(cache=True)
+def jury_slots(rs, js):
+    """slot of each witness: its clue + the partial current word; js[NJ] = the spelling prior's slot"""
+    t0 = rs[R_REC + rs[R_NREC] - 1] if rs[R_NREC] > 0 else 0
+    t1 = rs[R_REC + rs[R_NREC] - 2] if rs[R_NREC] > 1 else 0
+    clues = (rs[R_W1] * 7 + 1, rs[R_W2] * 7 + 2, rs[R_W3] * 7 + 3, t0 * 7 + 4, t1 * 7 + 5, rs[R_END] * 7 + 6)
+    for j in range(NJ):
+        h = (((clues[j] + 3) * 1000003) ^ (rs[R_CUR] * 2654435761 + j)) & 0x7FFFFFFFFFFF
+        js[j] = j * (1 << JB) + (((h ^ (h >> 17)) * 0x2545F491) & ((1 << JB) - 1))
+    h = ((rs[R_CUR] * 2654435761 + 99) ^ ((rs[R_CUR] >> 13) * 0x9E3779B1)) & 0x7FFFFFFFFFFF
+    js[NJ] = NJ * (1 << JB) + (((h ^ (h >> 17)) * 0x2545F491) & ((1 << JB) - 1))
+
+
+@njit(cache=True)
+def jury_predict(rs, A, jT, jtot, js, out):
+    """Jury of witnesses (naive Bayes): each witness's testimony, smoothed toward the spelling prior,
+    is multiplied in as independent evidence (tempered by JALPHA)."""
+    jury_slots(rs, js)
+    sp = js[NJ]
+    n0 = jtot[sp]
+    prior = np.empty(A)
+    for a in range(A):
+        prior[a] = (jT[sp, a] + 0.05) / (n0 + 0.05 * A)
+        out[a] = np.log(prior[a])
+    for j in range(NJ):
+        s = js[j]
+        n = jtot[s]
+        if n > 0:
+            for a in range(A):
+                pj = (jT[s, a] + 4.0 * prior[a]) / (n + 4.0)
+                out[a] += JALPHA * (np.log(pj) - np.log(prior[a]))
+    best = -1e30
+    for a in range(A):
+        if out[a] > best:
+            best = out[a]
+    z = 0.0
+    for a in range(A):
+        out[a] = np.exp(out[a] - best)
+        z += out[a]
+    for a in range(A):
+        out[a] = 0.995 * out[a] / z + 0.005 / A
+
+
+@njit(cache=True)
+def jury_learn(jT, jtot, js, x):
+    for j in range(NJ + 1):
+        s = js[j]
+        if jT[s, x] >= 255:
+            t = 0.0
+            for a in range(jT.shape[1]):
+                jT[s, a] = jT[s, a] // 2
+                t += jT[s, a]
+            jtot[s] = t
+        jT[s, x] += 1
+        jtot[s] += 1
+
+
+@njit(cache=True)
 def market_mix(P, W, H, n, A, p, Q, mlen):
     """Exchange of exchanges. Linear exchanges (wealth-weighted average of traders): global, by previous char,
     by previous two chars, by length of the current deja-vu match. Plus one geometric exchange (traders'
@@ -342,11 +403,16 @@ def advance_running(H, n, x, rs, eot, space, hist, learn_matcher):
             rs[R_W3] = rs[R_W2]
             rs[R_W2] = rs[R_W1]
             rs[R_W1] = rs[R_CUR]
+            rs[R_END] = rs[R_L2] * 256 + rs[R_L1]
         rs[R_CUR] = 0
         rs[R_PLEN] = 0
+        rs[R_L1] = 0
+        rs[R_L2] = 0
     else:
         rs[R_CUR] = (rs[R_CUR] * 131 + x + 1) & 0x7FFFFFFFFFFF
         rs[R_PLEN] += 1
+        rs[R_L2] = rs[R_L1]
+        rs[R_L1] = x + 1
     # matcher
     if rs[R_MPTR] >= 0 and H[rs[R_MPTR]] == x:
         rs[R_MPTR] += 1
@@ -398,7 +464,7 @@ def claim(tags, T, tot, uq, s, t):
 
 @njit(cache=True)
 def run_feed(H, n0, n1, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, fT, ftot, flast, sT, stot,
-             suq, gC, gE, gb, hist, mok, ctag, wtag, stag, mh, mt, ccr, W, uni, decay, ext, record=True):
+             suq, gC, gE, gb, hist, mok, ctag, wtag, stag, mh, mt, ccr, jT, jtot, W, uni, decay, ext, record=True):
     """Predict-then-learn over H[n0:n1]. Returns bits per char (prequential)."""
     P = np.zeros((NT, A))
     Q = np.zeros((7, A))
@@ -410,14 +476,18 @@ def run_feed(H, n0, n1, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, 
     gsl = np.zeros(NGF, np.int64)
     tg = np.zeros(O + 10, np.uint16)
     chainx = np.zeros((O + 1, A))
+    js = np.zeros(NJ + 1, np.int64)
     pc = np.zeros(A)
     bits = np.zeros(n1 - n0)
     eta = 0.03
     for n in range(n0, n1):
         g = predict(H, n, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, fT, ftot, flast, sT, stot,
                     suq, gC, gE, gb, hist, mok, P, slots, wsl, fsl, ssl, gsl, decay, uni, ctag, wtag, stag, tg, ccr, chainx)
-        for a in range(A):  # negative ext = no cortex: the slot echoes the context memory
-            P[6, a] = 0.97 * ext[n - n0, a] + 0.03 * P[0, a] if ext[n - n0, 0] >= 0 else P[0, a]
+        if ext[n - n0, 0] >= 0:
+            for a in range(A):
+                P[6, a] = 0.97 * ext[n - n0, a] + 0.03 * P[0, a]
+        else:  # no cortex: slot 6 holds the jury of witnesses
+            jury_predict(rs, A, jT, jtot, js, P[6])
         rows = market_mix(P, W, H, n, A, p, Q, rs[R_MLEN] if rs[R_MPTR] >= 0 else 0)
         c1 = H[n - 1] if n > 0 else A
         metacog(p, A, c1, mh, mt, pc)
@@ -480,6 +550,8 @@ def run_feed(H, n0, n1, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, 
             for f in range(NGF):
                 v = gC[gsl[f], d] + eta * force
                 gC[gsl[f], d] = min(3.0, max(-3.0, v))
+        if ext[n - n0, 0] < 0:
+            jury_learn(jT, jtot, js, x)
         uni[x] += 1
         advance_running(H, n, x, rs, eot, space, hist, record)
     return bits
@@ -487,7 +559,7 @@ def run_feed(H, n0, n1, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, 
 
 @njit(cache=True)
 def step_dist(H, n, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, fT, ftot, flast, sT, stot, suq,
-              gC, gE, gb, hist, mok, ctag, wtag, stag, mh, mt, ccr, W, uni, decay, ext_row, p):
+              gC, gE, gb, hist, mok, ctag, wtag, stag, mh, mt, ccr, jT, jtot, W, uni, decay, ext_row, p):
     """Market distribution for the char at position n (no learning)."""
     P = np.zeros((NT, A))
     Q = np.zeros((7, A))
@@ -501,8 +573,12 @@ def step_dist(H, n, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, fT, 
     flast_copy = flast  # contagion decay is lazy and idempotent; reading is safe
     predict(H, n, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, fT, ftot, flast_copy, sT, stot, suq,
             gC, gE, gb, hist, mok, P, slots, wsl, fsl, ssl, gsl, decay, uni, ctag, wtag, stag, tg, ccr, chainx)
-    for a in range(A):
-        P[6, a] = 0.97 * ext_row[a] + 0.03 * P[0, a] if ext_row[0] >= 0 else P[0, a]
+    if ext_row[0] >= 0:
+        for a in range(A):
+            P[6, a] = 0.97 * ext_row[a] + 0.03 * P[0, a]
+    else:
+        js = np.zeros(NJ + 1, np.int64)
+        jury_predict(rs, A, jT, jtot, js, P[6])
     market_mix(P, W, H, n, A, p, Q, rs[R_MLEN] if rs[R_MPTR] >= 0 else 0)
     pc = np.zeros(A)
     metacog(p, A, H[n - 1] if n > 0 else A, mh, mt, pc)
@@ -625,6 +701,8 @@ class Organism:
         self.gb = np.zeros(A)
         self.hist = np.full(1 << HB, -1, np.int64)
         self.mok = np.ones((64, 2))
+        self.jT = np.zeros(((NJ + 1) << JB, A), np.uint8)
+        self.jtot = np.zeros((NJ + 1) << JB, np.float32)
         self.mh = np.zeros((A + 1, 33))
         self.mt = np.zeros((A + 1, 33))
         self.W = np.ones((1 + (A + 1) + (A + 1) ** 2 + 32 + 1, NT)) / NT
@@ -683,7 +761,7 @@ class Organism:
     def _state(self):
         return (self.cT, self.ctot, self.cuq, self.cseen, self.wT, self.wtot, self.wuq, self.fT, self.ftot,
                 self.flast, self.sT, self.stot, self.suq, self.gC, self.gE, self.gb, self.hist, self.mok,
-                self.ctag, self.wtag, self.stag, self.mh, self.mt, self.ccr)
+                self.ctag, self.wtag, self.stag, self.mh, self.mt, self.ccr, self.jT, self.jtot)
 
     # learning
     def feed(self, text, chunk=None, learn_cortex=True):
@@ -804,7 +882,7 @@ class Organism:
 
     # persistence
     FIELDS = ["cT", "ctot", "cuq", "cseen", "wT", "wtot", "wuq", "fT", "ftot", "flast", "sT", "stot", "suq",
-              "gC", "gE", "gb", "hist", "mok", "ctag", "wtag", "stag", "mh", "mt", "ccr", "W", "uni", "decay", "rs"]
+              "gC", "gE", "gb", "hist", "mok", "ctag", "wtag", "stag", "mh", "mt", "ccr", "jT", "jtot", "W", "uni", "decay", "rs"]
 
     def save(self, path):
         import torch
@@ -865,6 +943,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).parent))
     from bench import RAW, metrics
     text = RAW.read_text(encoding="utf-8", errors="ignore").replace('<|endoftext|>', '\x01')[:2_000_000]
+    import importlib; Organism = importlib.import_module("organism_nograd" if "--no-gradients" in sys.argv else "organism").Organism
     org = Organism(cortex="--cortex" in sys.argv)
     t = time.time()
     bits = org.feed(text)
