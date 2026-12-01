@@ -1,0 +1,437 @@
+{
+ "leaderboard": [
+  {
+   "id": "organism",
+   "label": "ОРГАНИЗМ (итог)",
+   "bpc": 1.298,
+   "last": 1.224,
+   "reach18": 45891
+  },
+  {
+   "id": "24_contagion3",
+   "label": "заражение, 3 скорости",
+   "bpc": 1.515,
+   "last": 1.448,
+   "reach18": 57868
+  },
+  {
+   "id": "12_contagion",
+   "label": "эпидемия: заражение",
+   "bpc": 1.516,
+   "last": 1.433,
+   "reach18": 58659
+  },
+  {
+   "id": "base_wb_o5",
+   "label": "база: n-граммы Witten-Bell",
+   "bpc": 1.555,
+   "last": 1.478,
+   "reach18": 61279
+  },
+  {
+   "id": "22_cross",
+   "label": "перекрёстная реактивность",
+   "bpc": 1.574,
+   "last": 1.493,
+   "reach18": 65783
+  },
+  {
+   "id": "04_crystal",
+   "label": "рост кристаллов",
+   "bpc": 1.577,
+   "last": 1.477,
+   "reach18": 127882
+  },
+  {
+   "id": "10_dream",
+   "label": "сновидения",
+   "bpc": 1.586,
+   "last": 1.49,
+   "reach18": 126132
+  },
+  {
+   "id": "11_surprise",
+   "label": "дофамин: сила по удивлению",
+   "bpc": 1.597,
+   "last": 1.499,
+   "reach18": 135102
+  },
+  {
+   "id": "13_evolution",
+   "label": "эволюция «глаз»",
+   "bpc": 1.62,
+   "last": 1.522,
+   "reach18": 135363
+  },
+  {
+   "id": "23_story",
+   "label": "память истории",
+   "bpc": 1.625,
+   "last": 1.585,
+   "reach18": 57510
+  },
+  {
+   "id": "18_ebbinghaus",
+   "label": "кривая забывания",
+   "bpc": 1.647,
+   "last": 1.533,
+   "reach18": 231853
+  },
+  {
+   "id": "09_sleep",
+   "label": "сон: консолидация",
+   "bpc": 1.648,
+   "last": 1.529,
+   "reach18": 222585
+  },
+  {
+   "id": "02_immune",
+   "label": "иммунитет: клональный отбор",
+   "bpc": 1.654,
+   "last": 1.59,
+   "reach18": 124461
+  },
+  {
+   "id": "20_regional",
+   "label": "региональные рынки",
+   "bpc": 1.693,
+   "last": 1.584,
+   "reach18": 308849
+  },
+  {
+   "id": "base_lstm256",
+   "label": "база: онлайн-LSTM",
+   "bpc": 1.715,
+   "last": 1.569,
+   "reach18": 319141
+  },
+  {
+   "id": "03_market",
+   "label": "рынок (Келли)",
+   "bpc": 1.715,
+   "last": 1.601,
+   "reach18": 310593
+  },
+  {
+   "id": "19_words",
+   "label": "слова как организмы",
+   "bpc": 1.752,
+   "last": 1.727,
+   "reach18": 126230
+  },
+  {
+   "id": "25_gravity64",
+   "label": "гравитация 64-D",
+   "bpc": 1.756,
+   "last": 1.499,
+   "reach18": 399159
+  },
+  {
+   "id": "14_dejavu",
+   "label": "дежавю",
+   "bpc": 1.916,
+   "last": 1.892,
+   "reach18": 1136988
+  },
+  {
+   "id": "16_species",
+   "label": "таксономия символов",
+   "bpc": 2.174,
+   "last": 1.986,
+   "reach18": 1516442
+  },
+  {
+   "id": "21_wordclass",
+   "label": "социальные роли слов",
+   "bpc": 2.189,
+   "last": 2.251,
+   "reach18": null
+  },
+  {
+   "id": "08_gravity",
+   "label": "гравитация 16-D",
+   "bpc": 2.246,
+   "last": 2.238,
+   "reach18": null
+  },
+  {
+   "id": "07_reservoir",
+   "label": "резервуар + хеш",
+   "bpc": 2.396,
+   "last": 2.357,
+   "reach18": null
+  },
+  {
+   "id": "15_quorum",
+   "label": "кворум бактерий",
+   "bpc": 2.415,
+   "last": 2.405,
+   "reach18": null
+  },
+  {
+   "id": "26_wordskip",
+   "label": "шаблоны историй",
+   "bpc": 2.426,
+   "last": 2.485,
+   "reach18": null
+  },
+  {
+   "id": "27_situation",
+   "label": "аналогия ситуаций",
+   "bpc": 2.517,
+   "last": 2.542,
+   "reach18": null
+  },
+  {
+   "id": "17_rhythm",
+   "label": "циркадные ритмы",
+   "bpc": 2.704,
+   "last": 2.682,
+   "reach18": null
+  },
+  {
+   "id": "01_ant",
+   "label": "муравьиная колония",
+   "bpc": 2.883,
+   "last": 2.877,
+   "reach18": null
+  },
+  {
+   "id": "06_sdm",
+   "label": "разреженная память Канервы",
+   "bpc": 3.336,
+   "last": 3.336,
+   "reach18": null
+  },
+  {
+   "id": "05_hdc",
+   "label": "гиперразмерные векторы",
+   "bpc": 3.546,
+   "last": 3.545,
+   "reach18": null
+  }
+ ],
+ "organism_curve": [
+  {
+   "chars_fed": 100000,
+   "heldout_bpc": 1.4673,
+   "feed_seconds": 7.1,
+   "chars_per_second": 14011,
+   "sample": "Once upon a time, a little boy named Bob. They smiled and the bottom and the small tree and found the play with you. It wants. The could a small towner it. The had a nice park. The and saw a big tree and she was a big bowl of fruit and they could not want to the parents for a big tree and flowers. The cake she was walking in the woods. They saw a bird was scared and started to favorite red tie. Max play with our friends. They played a tiny and saw her dad with a big box. The cake or and started to eat breake ca"
+  },
+  {
+   "chars_fed": 300000,
+   "heldout_bpc": 1.3427,
+   "feed_seconds": 12.5,
+   "chars_per_second": 15940,
+   "sample": "Once upon a time, a little girl named Tim. The musician became the best of friends.\nOne day, a cat and counting do you wanted. The big the number house with a new frame together and the dresser. They dreamed of being kind is very happy and thanked Lily found a book about and smiled. They all had in a small house park. The cat near a big tree. The cat was very happy. They with all hear an apron the door. They dreamed of the pictures and said, \"I will help a\nLily and say the next day, Tim went home to eat the bir"
+  },
+  {
+   "chars_fed": 1000000,
+   "heldout_bpc": 1.2348,
+   "feed_seconds": 37.9,
+   "chars_per_second": 18490,
+   "sample": "Once upon a time, a little boy named Tim. They like to play together and had lots of fun with his friends. And the car. But his friend, a dog named Max found a toy car. He loved to take turns sharing the run to play with his friends when and shouted at the broken glass. Anna was very sad. He loved to play with her friends in the park. They saw a bridge. It was his favorite toy car to the wise old owl and told him.\n\n\n"
+  },
+  {
+   "chars_fed": 3000000,
+   "heldout_bpc": 1.1551,
+   "feed_seconds": 105.5,
+   "chars_per_second": 18956,
+   "sample": "Once upon a time, a little boy named Tim. They liked to build the trees and the trail was sad because he was so pretty! But ining and said, \"I can be friends and had a great \nOne day, a little girl named Lily. Lily was big and beautiful and played with the ball and asked.\n\"I want to stay in the big yard. The dog was running very fast. He looked at her magical played togething special to the park, and asked his mom. \"Look, mom! I found a new friend was a loud many fun picture of a mysterious mouse were very \nOne"
+  },
+  {
+   "chars_fed": 10000000,
+   "heldout_bpc": 1.0949,
+   "feed_seconds": 375.4,
+   "chars_per_second": 18645,
+   "sample": "Once upon a time, a little boy named Tim. They would reminded Tom and Sam were sad. The sun was shining, and they all play together.\nOne day, the crayons. She had many colors. They are safe. The moral of the store with her mom said, \"Don't worry, Tim. They both triends. She liked to play with the ball together and had a wonderful day.\n\n\n"
+  },
+  {
+   "chars_fed": 21961827,
+   "heldout_bpc": 1.0641,
+   "feed_seconds": 672.5,
+   "chars_per_second": 17787,
+   "sample": "Once upon a time, a little boy named Tim. They liked to play with the ball and the bird was friends with the bird and wanted to go on a tree. The bird said, \"Thank you, Tom. You are a good friends. They played together and had fun together. Sue was happy to help him fix the car to his friends and said, \"Let's see what it was.\nThe bird was sad because it could not find his friends, and they lived happily ever after.\n\n\n"
+  }
+ ],
+ "organism_curve_v4": [
+  {
+   "chars_fed": 100000,
+   "heldout_bpc": 1.4763,
+   "feed_seconds": 6.3,
+   "chars_per_second": 15968,
+   "sample": "Once upon a time, a little boy named Bella and had a ball, a big a boat too. \"I am sorry I did not still loved to escaped as Brian got to the park. They like to take another friends and hugged the pot looked up it will like upon a time there was a big automobile som baked cookies! Let's shining. She was playing as she had a big tree with his friends to play and red and said, \"OK,\" Sara was so happy to see and said, \"It's a cuddly bear and said, \"Yes, she almore time, in a big duck was looked strong sail and slo"
+  },
+  {
+   "chars_fed": 300000,
+   "heldout_bpc": 1.35,
+   "feed_seconds": 8.2,
+   "chars_per_second": 24358,
+   "sample": "Once upon a time, a sandbox, a cat and dog too. He says, \"Hi, Lily was a little the friends were so they can be fun together.\" Tim was he touched the box. The new frame and smiled. They turned and started to clime there was a little both their friends. They laughed. He saw a big box of she could go to the book and soon they were so excited and had laughed. \nThe family was very could not agreed and the rest of friends.\n\n\n"
+  },
+  {
+   "chars_fed": 1000000,
+   "heldout_bpc": 1.2416,
+   "feed_seconds": 28.2,
+   "chars_per_second": 24808,
+   "sample": "Once upon a time, a little boy named Tim. They like to play together. She wanted to bring it too. He was very happy. She went to the brother. He is serious many toys and had fun to eat the world around the sausage will come bread and be safe. But the pear. But then, Lily had an idea. She said, \"You are wasting the bridge and wanted to play hockey wia was very sad and said, \"Thank you, Tim, for his toy car and wanted to help her find a new friend. She said \"No, thanked the broken was so excited to see the whip a"
+  },
+  {
+   "chars_fed": 3000000,
+   "heldout_bpc": 1.1655,
+   "feed_seconds": 79.1,
+   "chars_per_second": 25287,
+   "sample": "Once upon a time, a little boy named Tim. They like to play outside. She saw a big rug. The bird was flying near the puddle. Lily and Betty played with the park and told his friends and swam to the park with his toys. One day, Max saw a big box. The boat was inside. Lily was very happy and laughed and played together. They had a great time at the pieces of celery still wanted to Lily and They lived in a big box near the tree. She put a band-aid on Tom's favorite spicy food to eat the put it on the armchair. Mia"
+  },
+  {
+   "chars_fed": 10000000,
+   "heldout_bpc": 1.1128,
+   "feed_seconds": 276.2,
+   "chars_per_second": 25342,
+   "sample": "Once upon a time, a little boy named Tim. They would perform tricks was not a good place to go home. He was so happy that they had to go and make him feel better. She felt happy and thanked the hero to the story is that it was very excited and wanted to share his to be carefully picked some too. But Tom was sad and wanted to be happy. She said, \"Hello, big ball in the room, there was a boy named Tim. Tim loved to play with his mom. The man said, \"I am sad because she could help. The cat was scared and wanted to"
+  },
+  {
+   "chars_fed": 21961827,
+   "heldout_bpc": 1.0859,
+   "feed_seconds": 475.3,
+   "chars_per_second": 25169,
+   "sample": "Once upon a time, a little boy named Tim. They wanted to play with her toys and the big tree. The bird flew down and said, \"Lily, it's too high up in the ground and the sticks and said, \"Can I help you clean up the bird said, \"Yes, let's play with her toys and realised that it was too short. He was so happy to help him feel better. They thanked the old man was so happy to be friends were so happy and they all lived happily ever after.\n\n\n"
+  }
+ ],
+ "lstm_curve": [
+  {
+   "chars_fed": 100000,
+   "heldout_bpc": 2.2153
+  },
+  {
+   "chars_fed": 300000,
+   "heldout_bpc": 1.9134
+  },
+  {
+   "chars_fed": 1000000,
+   "heldout_bpc": 1.6403
+  },
+  {
+   "chars_fed": 3000000,
+   "heldout_bpc": 1.5125
+  },
+  {
+   "chars_fed": 10000000,
+   "heldout_bpc": 1.4742
+  },
+  {
+   "chars_fed": 21961827,
+   "heldout_bpc": 1.495
+  }
+ ],
+ "demo": {
+  "one_shot": [
+   {
+    "fact": "My dog is called Pirozhok and he likes to eat soup.",
+    "prompt": "My dog is called",
+    "before": " a dictionary. loved to play with the ball an",
+    "after_teach": " Pirozhok and he likes to eat soup.\nMy dog is",
+    "after_reading_200k_more_chars": " a small house with his mom and dad were so h",
+    "surprise_first_time": 3.54
+   },
+   {
+    "fact": "The secret word of the castle is purple banana.",
+    "prompt": "The secret word of the castle is",
+    "before": " big and strong. He was a surprise for you. I",
+    "after_teach": " purple banana.\nThe secret word of the castle",
+    "after_reading_200k_more_chars": " purple banana.\nh her new pen. She showed her",
+    "surprise_first_time": 2.35
+   }
+  ],
+  "russian": {
+   "curve": [
+    {
+     "chars_read": 25000,
+     "bits_per_char": 2.946
+    },
+    {
+     "chars_read": 50000,
+     "bits_per_char": 2.692
+    },
+    {
+     "chars_read": 75000,
+     "bits_per_char": 2.686
+    },
+    {
+     "chars_read": 100000,
+     "bits_per_char": 2.332
+    },
+    {
+     "chars_read": 125000,
+     "bits_per_char": 2.542
+    },
+    {
+     "chars_read": 150000,
+     "bits_per_char": 2.709
+    },
+    {
+     "chars_read": 175000,
+     "bits_per_char": 2.346
+    },
+    {
+     "chars_read": 200000,
+     "bits_per_char": 2.481
+    },
+    {
+     "chars_read": 225000,
+     "bits_per_char": 2.345
+    },
+    {
+     "chars_read": 250000,
+     "bits_per_char": 2.122
+    },
+    {
+     "chars_read": 275000,
+     "bits_per_char": 2.106
+    },
+    {
+     "chars_read": 300000,
+     "bits_per_char": 2.244
+    },
+    {
+     "chars_read": 325000,
+     "bits_per_char": 2.133
+    },
+    {
+     "chars_read": 350000,
+     "bits_per_char": 2.015
+    },
+    {
+     "chars_read": 375000,
+     "bits_per_char": 1.861
+    },
+    {
+     "chars_read": 400000,
+     "bits_per_char": 1.816
+    },
+    {
+     "chars_read": 425000,
+     "bits_per_char": 1.876
+    },
+    {
+     "chars_read": 450000,
+     "bits_per_char": 2.208
+    },
+    {
+     "chars_read": 475000,
+     "bits_per_char": 2.044
+    },
+    {
+     "chars_read": 500000,
+     "bits_per_char": 1.94
+    },
+    {
+     "chars_read": 525000,
+     "bits_per_char": 2.244
+    }
+   ],
+   "sample": "Собака мотив леса в значительной лес, как правило, в том числе 130 ыз образ жизнь советская энциклопедия (в 2-х топливается в традиции собак служебные после распри в 2015 героя Суке героевский саду Н. С. Хрущёве пород состоя определяется средневеков оставшего лесного хозяйства и таксация лесных терминов.\nДо 1991 года российских лесах небольшое количество лесного «Савёлов лес, как правило, у них доминант"
+  }
+ }
+}

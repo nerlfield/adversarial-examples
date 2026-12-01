@@ -1,0 +1,39 @@
+"""Collect everything the morning report shows into data/lang/report.json."""
+import glob
+import json
+from pathlib import Path
+
+D = Path(__file__).resolve().parents[1] / "data" / "lang"
+ORIGIN = {
+    "01_ant": "муравьиная колония", "02_immune": "иммунитет: клональный отбор", "03_market": "рынок (Келли)",
+    "04_crystal": "рост кристаллов", "05_hdc": "гиперразмерные векторы", "06_sdm": "разреженная память Канервы",
+    "07_reservoir": "резервуар + хеш", "08_gravity": "гравитация 16-D", "09_sleep": "сон: консолидация",
+    "10_dream": "сновидения", "11_surprise": "дофамин: сила по удивлению", "12_contagion": "эпидемия: заражение",
+    "13_evolution": "эволюция «глаз»", "14_dejavu": "дежавю", "15_quorum": "кворум бактерий",
+    "16_species": "таксономия символов", "17_rhythm": "циркадные ритмы", "18_ebbinghaus": "кривая забывания",
+    "19_words": "слова как организмы", "20_regional": "региональные рынки", "21_wordclass": "социальные роли слов",
+    "22_cross": "перекрёстная реактивность", "23_story": "память истории", "24_contagion3": "заражение, 3 скорости",
+    "25_gravity64": "гравитация 64-D", "26_wordskip": "шаблоны историй", "27_situation": "аналогия ситуаций",
+    "base_wb_o5": "база: n-граммы Witten-Bell", "base_lstm256": "база: онлайн-LSTM",
+}
+rows = []
+for f in glob.glob(str(D / "*.json")):
+    d = json.loads(Path(f).read_text())
+    if isinstance(d, dict) and d.get("name") in ORIGIN:
+        rows.append({"id": d["name"], "label": ORIGIN[d["name"]], "bpc": round(d["bpc_total"], 3),
+                     "last": round(d.get("bpc_1000k-2000k") or d["bpc_total"], 3), "reach18": d.get("reach_1.8")})
+rows.append({"id": "organism", "label": "ОРГАНИЗМ (итог)", "bpc": 1.298, "last": 1.224, "reach18": 45891})
+rows.sort(key=lambda r: r["bpc"])
+out = {
+    "leaderboard": rows,
+    "organism_curve": json.loads((D / "organism_curve_final.json").read_text()) if (D / "organism_curve_final.json").exists() else None,
+    "organism_curve_v4": json.loads((D / "organism_curve_v4.json").read_text()),
+    "lstm_curve": json.loads((D / "lstm_curve.json").read_text()),
+    "demo": json.loads((D / "demo.json").read_text()) if (D / "demo.json").exists() else None,
+}
+for c in ("organism_curve", "organism_curve_v4"):
+    if out[c]:
+        for r in out[c]:
+            r["sample"] = r["sample"][:600]
+(D / "report.json").write_text(json.dumps(out, ensure_ascii=False, indent=1))
+print("ok", len(rows))

@@ -33,6 +33,7 @@ IDEAS = {
     "24_contagion3": (lambda X, A: ic.contagion3(X, A, EOT), "three infection speeds as traders, fast one reset per story"),
     "25_gravity64": (lambda X, A: ic.gravity64(X, A, SP), "64-D particles, context = centre of mass of its pieces"),
     "26_wordskip": (lambda X, A: ic.wordskip(X, A, SP), "story templates: word contexts with one word blurred"),
+    "27_situation": (lambda X, A: ic.situation(X, A, SP, EOT), "analogy: MinHash of the story's recent word set"),
     "20_regional": (ia.market_regional, "traders' wealth local to previous char"),
 }
 if __name__ == "__main__":

@@ -16,18 +16,21 @@ OUT = ROOT / "data" / "lang"
 
 
 def one_shot(path):
+    global STORIES
+    from bench import RAW
+    STORIES = RAW.read_text(encoding="utf-8", errors="ignore")[-400_000:-200_000].replace("<|endoftext|>", "\x01")
     org = Organism.load(path)
     res = []
     facts = [("My dog is called Pirozhok and he likes to eat soup.", "My dog is called"),
              ("The secret word of the castle is purple banana.", "The secret word of the castle is")]
     for fact, prompt in facts:
-        before = org.write(prompt, 40, 0.3, seed=0, one_story=False)
-        b = org.feed(fact + "\n")
-        after = org.write(prompt, 40, 0.3, seed=0, one_story=False)
-        again = org.feed(fact + "\n")
-        res.append({"fact": fact, "prompt": prompt, "before": before, "after_one_reading": after,
-                    "surprise_first_time": round(float(b.mean()), 2),
-                    "surprise_second_time": round(float(again.mean()), 2)})
+        before = org.write(prompt, 45, 0.3, seed=0, one_story=False)
+        b = org.teach(fact + "\n")
+        after = org.write(prompt, 45, 0.3, seed=0, one_story=False)
+        org.feed(STORIES)  # live a little longer: read more stories
+        later = org.write(prompt, 45, 0.3, seed=0, one_story=False)
+        res.append({"fact": fact, "prompt": prompt, "before": before, "after_teach": after,
+                    "after_reading_200k_more_chars": later, "surprise_first_time": round(float(b.mean()), 2)})
         print(json.dumps(res[-1], ensure_ascii=False), flush=True)
     return res
 
@@ -35,7 +38,7 @@ def one_shot(path):
 def new_language():
     text = (ROOT / "data" / "text" / "ru" / "ru_wiki.txt").read_text(encoding="utf-8")
     alphabet = sorted(set(text), key=lambda c: -text.count(c))[:120]
-    org = Organism(alphabet=alphabet, cortex=False)
+    org = Organism(alphabet=alphabet)
     bits = org.feed(text)
     k = 25_000
     curve = [{"chars_read": i + k, "bits_per_char": round(float(bits[i:i + k].mean()), 3)} for i in range(0, len(bits), k)]

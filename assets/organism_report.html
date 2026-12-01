@@ -1,0 +1,677 @@
+<title>Организм: ночной турнир</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600&family=Unbounded:wght@500;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: lab notebook, one column of prose with full-width data figures; numbers in mono. */
+:root {
+  --bg: #f2f4f3; --panel: #ffffff; --fg: #17221f; --muted: #5b6b66; --rule: #d5dcd9;
+  --org: #0f7a68; --lstm: #b8661e; --fail: #a03a3a; --pass: #0f7a68; --soft: #e3ebe8;
+  --display: "Unbounded", "Golos Text", system-ui, sans-serif;
+  --body: "Golos Text", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0f1513; --panel: #161e1b; --fg: #e2ebe7; --muted: #93a39d; --rule: #2a3632;
+  --org: #4cc3a8; --lstm: #e59a55; --fail: #e07a7a; --pass: #4cc3a8; --soft: #1d2925; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0f1513; --panel: #161e1b; --fg: #e2ebe7; --muted: #93a39d; --rule: #2a3632;
+  --org: #4cc3a8; --lstm: #e59a55; --fail: #e07a7a; --pass: #4cc3a8; --soft: #1d2925; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font-family: var(--body); font-size: 16px; line-height: 1.6;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 32px 64px; }
+main { max-width: 920px; margin: 0 auto; display: flex; flex-direction: column; gap: 44px; }
+h1, h2 { font-family: var(--display); font-weight: 700; text-wrap: balance; line-height: 1.2; margin: 0; }
+h1 { font-size: clamp(28px, 5vw, 44px); letter-spacing: -0.01em; }
+h2 { font-size: clamp(20px, 3vw, 26px); font-weight: 500; }
+p { margin: 0; max-width: 68ch; }
+.eyebrow { font-family: var(--mono); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+section { display: flex; flex-direction: column; gap: 14px; }
+.lead { font-size: 18px; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.stat { background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.stat b { font-family: var(--mono); font-size: 26px; font-weight: 600; color: var(--org); font-variant-numeric: tabular-nums; }
+.stat span { color: var(--muted); font-size: 14px; }
+.figure { background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; padding: 16px; overflow-x: auto; }
+.figure svg { display: block; width: 100%; height: auto; min-width: 560px; }
+.cap { font-size: 14px; color: var(--muted); }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+td, th { padding: 6px 8px; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; }
+th { font-weight: 500; color: var(--muted); font-size: 13px; }
+td.num { font-family: var(--mono); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.tag { font-family: var(--mono); font-size: 11px; padding: 1px 6px; border-radius: 3px; border: 1px solid currentColor; white-space: nowrap; }
+.tag.in { color: var(--pass); } .tag.out { color: var(--fail); } .tag.base { color: var(--lstm); }
+.sample { font-family: var(--mono); font-size: 13px; line-height: 1.55; background: var(--soft); border-radius: 6px; padding: 12px 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.sample em { font-style: normal; color: var(--org); font-weight: 600; }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+.cols > * { min-width: 0; }
+code { font-family: var(--mono); font-size: 13px; background: var(--soft); padding: 1px 5px; border-radius: 3px; }
+pre { margin: 0; overflow-x: auto; }
+ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; max-width: 68ch; }
+.verdict { border-left: 3px solid var(--org); padding: 4px 0 4px 16px; display: flex; flex-direction: column; gap: 10px; }
+svg text { fill: var(--muted); font-family: var(--mono); font-size: 11px; }
+</style>
+
+<main>
+  <header style="display:flex;flex-direction:column;gap:12px">
+    <div class="eyebrow">Ночь на 1 декабря 2026 · отчёт к 9:00 UTC</div>
+    <h1>Организм: обучение языку, собранное из странных идей</h1>
+    <p class="lead">27 правил обучения из чужих областей прошли один и тот же экзамен. Выжившие собраны в одного ученика, который читает текст, учится мгновенно и пишет. Судил эксперимент, а не мои ожидания.</p>
+  </header>
+
+  <section>
+    <div class="stats" id="stats"></div>
+  </section>
+
+  <section>
+    <div class="eyebrow">Экзамен</div>
+    <h2>Как мерили</h2>
+    <p>Ученик читает поток простых историй (TinyStories) символ за символом. На каждом шаге он <b>сначала</b> предсказывает следующий символ, <b>потом</b> учится на нём. Цена ошибки считается в битах на символ (bpc): чем меньше, тем лучше ученик понимает язык. Один и тот же тест мерит и эффективность по данным, и обучение в реальном времени. Для кривой «чем больше данных, тем умнее» ученик учится этапами, а проверяется на 50 тыс. символов отложенных историй, которых он никогда не видел.</p>
+  </section>
+
+  <section>
+    <div class="eyebrow">Турнир · 2 млн символов</div>
+    <h2>Рейтинг 27 идей и двух баз</h2>
+    <div class="figure"><svg id="board" role="img" aria-label="Рейтинг правил обучения"></svg></div>
+    <p class="cap">Средняя цена символа по всему потоку. Зелёным отмечено то, что вошло в организм, красным — то, что отброшено, оранжевым — базы. Тёмная полоса — итоговый организм на том же тесте.</p>
+  </section>
+
+  <section>
+    <div class="eyebrow">Что выжило, что нет</div>
+    <h2>Отбор</h2>
+    <div class="cols">
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <b>Вошло в организм</b>
+        <ul>
+          <li><b>Эпидемия.</b> Быстро затухающее «заражение» недавними паттернами, три скорости, самая быстрая сбрасывается на новой истории. Лучшая одиночная идея.</li>
+          <li><b>Рынок Келли.</b> Механизмы-трейдеры ставят на свои предсказания, богатство перетекает к правым. Биржи по контексту, биржа бирж, дробные ставки, налог 2%.</li>
+          <li><b>Гравитация.</b> Контекст как центр масс частиц его кусочков, поэтому невиданный контекст всё равно попадает в осмысленное место. Единственный обобщающий механизм; во сне прокручивает недавнее.</li>
+          <li><b>Слова, память истории, дежавю.</b> Слабы поодиночке, но полезны на рынке.</li>
+          <li><b>Метапознание.</b> Калибровка «как часто я прав, когда уверен на 30%».</li>
+        </ul>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <b>Отброшено экспериментом</b>
+        <ul>
+          <li>Муравьи, кворум бактерий, ритмы, резервуар, гиперразмерные векторы, память Канервы: хуже простых n-грамм в 1.5–2 раза.</li>
+          <li><b>Иммунная «экономная» память</b> (K антител на контекст): на 0.14 bpc хуже плотных таблиц, отказался.</li>
+          <li><b>Рост кристаллов:</b> помогал, пока таблицы страдали от коллизий, и стал лишним, когда я добавил метки-проверки.</li>
+          <li><b>Аналогия ситуаций (MinHash), шаблоны историй, роли слов:</b> не дали прироста в экосистеме.</li>
+          <li><b>Нейросетевая кора:</b> −0.015 bpc ценой 20-кратного замедления. Оставлена выключенной.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="eyebrow">Главный результат</div>
+    <h2>Чем больше даёшь, тем умнее: организм против нейросети</h2>
+    <div class="figure"><svg id="curve" role="img" aria-label="Кривые обучения"></svg></div>
+    <p class="cap" id="curvecap"></p>
+  </section>
+
+  <section>
+    <div class="eyebrow">Как пишет</div>
+    <h2>Образцы на разных этапах</h2>
+    <div id="samples" style="display:flex;flex-direction:column;gap:12px"></div>
+    <p class="cap">Промпт «Once upon a time», температура 0.6. Отдельные фразы гладкие, а сюжета нет: персонажи и род скачут. Это честный предел подхода на таком объёме данных.</p>
+  </section>
+
+  <section>
+    <div class="eyebrow">Обучение в реальном времени</div>
+    <h2>Один факт, рассказанный один раз</h2>
+    <div id="facts" style="display:flex;flex-direction:column;gap:12px"></div>
+    <p class="cap"><code>teach()</code> читает факт и дважды «проговаривает» его про себя, не записывая повтор в ленту событий. Без повторения рынок не отличает новый факт от частой фразы и доверяется привычному. Через 200 тыс. символов чужих историй второй факт помнится, а первый нет: «My dog is called» слишком частое начало в TinyStories, и привычные продолжения его перебивают (то же было и при 5 повторениях).</p>
+  </section>
+
+  <section>
+    <div class="eyebrow">Новый язык с нуля</div>
+    <h2>Русский, 5 статей Википедии</h2>
+    <div class="figure"><svg id="ru" role="img" aria-label="Падение ошибки при чтении русского текста"></svg></div>
+    <div class="sample" id="rusample"></div>
+    <p class="cap">Пустой организм читает ~520 тыс. символов русского текста. Алфавит набирается на лету, ошибка падает прямо во время чтения.</p>
+  </section>
+
+  <section>
+    <div class="eyebrow">Вывод</div>
+    <h2>Прорыв или нет</h2>
+    <div class="verdict" id="verdict"></div>
+  </section>
+
+  <section>
+    <div class="eyebrow">Пользоваться</div>
+    <h2>Как скармливать данные</h2>
+    <pre class="sample">python lang/chat.py
+you&gt; /feed my_book.txt        # учится на файле, любой язык
+you&gt; /teach Мою собаку зовут Пирожок.
+you&gt; /write Мою собаку зовут
+you&gt; Жил-был кот            # учится на фразе и продолжает её
+you&gt; /stats                 # кому из механизмов он сейчас доверяет</pre>
+    <p class="cap">Код в ветке <code>ccr-6f310658-7ugzxr</code>, папка <code>lang/</code>. Обученная модель лежит локально в <code>data/lang/</code>.</p>
+  </section>
+</main>
+
+<script>
+const R = {
+ "leaderboard": [
+  {
+   "id": "organism",
+   "label": "ОРГАНИЗМ (итог)",
+   "bpc": 1.298,
+   "last": 1.224,
+   "reach18": 45891
+  },
+  {
+   "id": "24_contagion3",
+   "label": "заражение, 3 скорости",
+   "bpc": 1.515,
+   "last": 1.448,
+   "reach18": 57868
+  },
+  {
+   "id": "12_contagion",
+   "label": "эпидемия: заражение",
+   "bpc": 1.516,
+   "last": 1.433,
+   "reach18": 58659
+  },
+  {
+   "id": "base_wb_o5",
+   "label": "база: n-граммы Witten-Bell",
+   "bpc": 1.555,
+   "last": 1.478,
+   "reach18": 61279
+  },
+  {
+   "id": "22_cross",
+   "label": "перекрёстная реактивность",
+   "bpc": 1.574,
+   "last": 1.493,
+   "reach18": 65783
+  },
+  {
+   "id": "04_crystal",
+   "label": "рост кристаллов",
+   "bpc": 1.577,
+   "last": 1.477,
+   "reach18": 127882
+  },
+  {
+   "id": "10_dream",
+   "label": "сновидения",
+   "bpc": 1.586,
+   "last": 1.49,
+   "reach18": 126132
+  },
+  {
+   "id": "11_surprise",
+   "label": "дофамин: сила по удивлению",
+   "bpc": 1.597,
+   "last": 1.499,
+   "reach18": 135102
+  },
+  {
+   "id": "13_evolution",
+   "label": "эволюция «глаз»",
+   "bpc": 1.62,
+   "last": 1.522,
+   "reach18": 135363
+  },
+  {
+   "id": "23_story",
+   "label": "память истории",
+   "bpc": 1.625,
+   "last": 1.585,
+   "reach18": 57510
+  },
+  {
+   "id": "18_ebbinghaus",
+   "label": "кривая забывания",
+   "bpc": 1.647,
+   "last": 1.533,
+   "reach18": 231853
+  },
+  {
+   "id": "09_sleep",
+   "label": "сон: консолидация",
+   "bpc": 1.648,
+   "last": 1.529,
+   "reach18": 222585
+  },
+  {
+   "id": "02_immune",
+   "label": "иммунитет: клональный отбор",
+   "bpc": 1.654,
+   "last": 1.59,
+   "reach18": 124461
+  },
+  {
+   "id": "20_regional",
+   "label": "региональные рынки",
+   "bpc": 1.693,
+   "last": 1.584,
+   "reach18": 308849
+  },
+  {
+   "id": "base_lstm256",
+   "label": "база: онлайн-LSTM",
+   "bpc": 1.715,
+   "last": 1.569,
+   "reach18": 319141
+  },
+  {
+   "id": "03_market",
+   "label": "рынок (Келли)",
+   "bpc": 1.715,
+   "last": 1.601,
+   "reach18": 310593
+  },
+  {
+   "id": "19_words",
+   "label": "слова как организмы",
+   "bpc": 1.752,
+   "last": 1.727,
+   "reach18": 126230
+  },
+  {
+   "id": "25_gravity64",
+   "label": "гравитация 64-D",
+   "bpc": 1.756,
+   "last": 1.499,
+   "reach18": 399159
+  },
+  {
+   "id": "14_dejavu",
+   "label": "дежавю",
+   "bpc": 1.916,
+   "last": 1.892,
+   "reach18": 1136988
+  },
+  {
+   "id": "16_species",
+   "label": "таксономия символов",
+   "bpc": 2.174,
+   "last": 1.986,
+   "reach18": 1516442
+  },
+  {
+   "id": "21_wordclass",
+   "label": "социальные роли слов",
+   "bpc": 2.189,
+   "last": 2.251,
+   "reach18": null
+  },
+  {
+   "id": "08_gravity",
+   "label": "гравитация 16-D",
+   "bpc": 2.246,
+   "last": 2.238,
+   "reach18": null
+  },
+  {
+   "id": "07_reservoir",
+   "label": "резервуар + хеш",
+   "bpc": 2.396,
+   "last": 2.357,
+   "reach18": null
+  },
+  {
+   "id": "15_quorum",
+   "label": "кворум бактерий",
+   "bpc": 2.415,
+   "last": 2.405,
+   "reach18": null
+  },
+  {
+   "id": "26_wordskip",
+   "label": "шаблоны историй",
+   "bpc": 2.426,
+   "last": 2.485,
+   "reach18": null
+  },
+  {
+   "id": "27_situation",
+   "label": "аналогия ситуаций",
+   "bpc": 2.517,
+   "last": 2.542,
+   "reach18": null
+  },
+  {
+   "id": "17_rhythm",
+   "label": "циркадные ритмы",
+   "bpc": 2.704,
+   "last": 2.682,
+   "reach18": null
+  },
+  {
+   "id": "01_ant",
+   "label": "муравьиная колония",
+   "bpc": 2.883,
+   "last": 2.877,
+   "reach18": null
+  },
+  {
+   "id": "06_sdm",
+   "label": "разреженная память Канервы",
+   "bpc": 3.336,
+   "last": 3.336,
+   "reach18": null
+  },
+  {
+   "id": "05_hdc",
+   "label": "гиперразмерные векторы",
+   "bpc": 3.546,
+   "last": 3.545,
+   "reach18": null
+  }
+ ],
+ "organism_curve": [
+  {
+   "chars_fed": 100000,
+   "heldout_bpc": 1.4673,
+   "feed_seconds": 7.1,
+   "chars_per_second": 14011,
+   "sample": "Once upon a time, a little boy named Bob. They smiled and the bottom and the small tree and found the play with you. It wants. The could a small towner it. The had a nice park. The and saw a big tree and she was a big bowl of fruit and they could not want to the parents for a big tree and flowers. The cake she was walking in the woods. They saw a bird was scared and started to favorite red tie. Max play with our friends. They played a tiny and saw her dad with a big box. The cake or and started to eat breake ca"
+  },
+  {
+   "chars_fed": 300000,
+   "heldout_bpc": 1.3427,
+   "feed_seconds": 12.5,
+   "chars_per_second": 15940,
+   "sample": "Once upon a time, a little girl named Tim. The musician became the best of friends.\nOne day, a cat and counting do you wanted. The big the number house with a new frame together and the dresser. They dreamed of being kind is very happy and thanked Lily found a book about and smiled. They all had in a small house park. The cat near a big tree. The cat was very happy. They with all hear an apron the door. They dreamed of the pictures and said, \"I will help a\nLily and say the next day, Tim went home to eat the bir"
+  },
+  {
+   "chars_fed": 1000000,
+   "heldout_bpc": 1.2348,
+   "feed_seconds": 37.9,
+   "chars_per_second": 18490,
+   "sample": "Once upon a time, a little boy named Tim. They like to play together and had lots of fun with his friends. And the car. But his friend, a dog named Max found a toy car. He loved to take turns sharing the run to play with his friends when and shouted at the broken glass. Anna was very sad. He loved to play with her friends in the park. They saw a bridge. It was his favorite toy car to the wise old owl and told him.\n\n\n"
+  },
+  {
+   "chars_fed": 3000000,
+   "heldout_bpc": 1.1551,
+   "feed_seconds": 105.5,
+   "chars_per_second": 18956,
+   "sample": "Once upon a time, a little boy named Tim. They liked to build the trees and the trail was sad because he was so pretty! But ining and said, \"I can be friends and had a great \nOne day, a little girl named Lily. Lily was big and beautiful and played with the ball and asked.\n\"I want to stay in the big yard. The dog was running very fast. He looked at her magical played togething special to the park, and asked his mom. \"Look, mom! I found a new friend was a loud many fun picture of a mysterious mouse were very \nOne"
+  },
+  {
+   "chars_fed": 10000000,
+   "heldout_bpc": 1.0949,
+   "feed_seconds": 375.4,
+   "chars_per_second": 18645,
+   "sample": "Once upon a time, a little boy named Tim. They would reminded Tom and Sam were sad. The sun was shining, and they all play together.\nOne day, the crayons. She had many colors. They are safe. The moral of the store with her mom said, \"Don't worry, Tim. They both triends. She liked to play with the ball together and had a wonderful day.\n\n\n"
+  },
+  {
+   "chars_fed": 21961827,
+   "heldout_bpc": 1.0641,
+   "feed_seconds": 672.5,
+   "chars_per_second": 17787,
+   "sample": "Once upon a time, a little boy named Tim. They liked to play with the ball and the bird was friends with the bird and wanted to go on a tree. The bird said, \"Thank you, Tom. You are a good friends. They played together and had fun together. Sue was happy to help him fix the car to his friends and said, \"Let's see what it was.\nThe bird was sad because it could not find his friends, and they lived happily ever after.\n\n\n"
+  }
+ ],
+ "organism_curve_v4": [
+  {
+   "chars_fed": 100000,
+   "heldout_bpc": 1.4763,
+   "feed_seconds": 6.3,
+   "chars_per_second": 15968,
+   "sample": "Once upon a time, a little boy named Bella and had a ball, a big a boat too. \"I am sorry I did not still loved to escaped as Brian got to the park. They like to take another friends and hugged the pot looked up it will like upon a time there was a big automobile som baked cookies! Let's shining. She was playing as she had a big tree with his friends to play and red and said, \"OK,\" Sara was so happy to see and said, \"It's a cuddly bear and said, \"Yes, she almore time, in a big duck was looked strong sail and slo"
+  },
+  {
+   "chars_fed": 300000,
+   "heldout_bpc": 1.35,
+   "feed_seconds": 8.2,
+   "chars_per_second": 24358,
+   "sample": "Once upon a time, a sandbox, a cat and dog too. He says, \"Hi, Lily was a little the friends were so they can be fun together.\" Tim was he touched the box. The new frame and smiled. They turned and started to clime there was a little both their friends. They laughed. He saw a big box of she could go to the book and soon they were so excited and had laughed. \nThe family was very could not agreed and the rest of friends.\n\n\n"
+  },
+  {
+   "chars_fed": 1000000,
+   "heldout_bpc": 1.2416,
+   "feed_seconds": 28.2,
+   "chars_per_second": 24808,
+   "sample": "Once upon a time, a little boy named Tim. They like to play together. She wanted to bring it too. He was very happy. She went to the brother. He is serious many toys and had fun to eat the world around the sausage will come bread and be safe. But the pear. But then, Lily had an idea. She said, \"You are wasting the bridge and wanted to play hockey wia was very sad and said, \"Thank you, Tim, for his toy car and wanted to help her find a new friend. She said \"No, thanked the broken was so excited to see the whip a"
+  },
+  {
+   "chars_fed": 3000000,
+   "heldout_bpc": 1.1655,
+   "feed_seconds": 79.1,
+   "chars_per_second": 25287,
+   "sample": "Once upon a time, a little boy named Tim. They like to play outside. She saw a big rug. The bird was flying near the puddle. Lily and Betty played with the park and told his friends and swam to the park with his toys. One day, Max saw a big box. The boat was inside. Lily was very happy and laughed and played together. They had a great time at the pieces of celery still wanted to Lily and They lived in a big box near the tree. She put a band-aid on Tom's favorite spicy food to eat the put it on the armchair. Mia"
+  },
+  {
+   "chars_fed": 10000000,
+   "heldout_bpc": 1.1128,
+   "feed_seconds": 276.2,
+   "chars_per_second": 25342,
+   "sample": "Once upon a time, a little boy named Tim. They would perform tricks was not a good place to go home. He was so happy that they had to go and make him feel better. She felt happy and thanked the hero to the story is that it was very excited and wanted to share his to be carefully picked some too. But Tom was sad and wanted to be happy. She said, \"Hello, big ball in the room, there was a boy named Tim. Tim loved to play with his mom. The man said, \"I am sad because she could help. The cat was scared and wanted to"
+  },
+  {
+   "chars_fed": 21961827,
+   "heldout_bpc": 1.0859,
+   "feed_seconds": 475.3,
+   "chars_per_second": 25169,
+   "sample": "Once upon a time, a little boy named Tim. They wanted to play with her toys and the big tree. The bird flew down and said, \"Lily, it's too high up in the ground and the sticks and said, \"Can I help you clean up the bird said, \"Yes, let's play with her toys and realised that it was too short. He was so happy to help him feel better. They thanked the old man was so happy to be friends were so happy and they all lived happily ever after.\n\n\n"
+  }
+ ],
+ "lstm_curve": [
+  {
+   "chars_fed": 100000,
+   "heldout_bpc": 2.2153
+  },
+  {
+   "chars_fed": 300000,
+   "heldout_bpc": 1.9134
+  },
+  {
+   "chars_fed": 1000000,
+   "heldout_bpc": 1.6403
+  },
+  {
+   "chars_fed": 3000000,
+   "heldout_bpc": 1.5125
+  },
+  {
+   "chars_fed": 10000000,
+   "heldout_bpc": 1.4742
+  },
+  {
+   "chars_fed": 21961827,
+   "heldout_bpc": 1.495
+  }
+ ],
+ "demo": {
+  "one_shot": [
+   {
+    "fact": "My dog is called Pirozhok and he likes to eat soup.",
+    "prompt": "My dog is called",
+    "before": " a dictionary. loved to play with the ball an",
+    "after_teach": " Pirozhok and he likes to eat soup.\nMy dog is",
+    "after_reading_200k_more_chars": " a small house with his mom and dad were so h",
+    "surprise_first_time": 3.54
+   },
+   {
+    "fact": "The secret word of the castle is purple banana.",
+    "prompt": "The secret word of the castle is",
+    "before": " big and strong. He was a surprise for you. I",
+    "after_teach": " purple banana.\nThe secret word of the castle",
+    "after_reading_200k_more_chars": " purple banana.\nh her new pen. She showed her",
+    "surprise_first_time": 2.35
+   }
+  ],
+  "russian": {
+   "curve": [
+    {
+     "chars_read": 25000,
+     "bits_per_char": 2.946
+    },
+    {
+     "chars_read": 50000,
+     "bits_per_char": 2.692
+    },
+    {
+     "chars_read": 75000,
+     "bits_per_char": 2.686
+    },
+    {
+     "chars_read": 100000,
+     "bits_per_char": 2.332
+    },
+    {
+     "chars_read": 125000,
+     "bits_per_char": 2.542
+    },
+    {
+     "chars_read": 150000,
+     "bits_per_char": 2.709
+    },
+    {
+     "chars_read": 175000,
+     "bits_per_char": 2.346
+    },
+    {
+     "chars_read": 200000,
+     "bits_per_char": 2.481
+    },
+    {
+     "chars_read": 225000,
+     "bits_per_char": 2.345
+    },
+    {
+     "chars_read": 250000,
+     "bits_per_char": 2.122
+    },
+    {
+     "chars_read": 275000,
+     "bits_per_char": 2.106
+    },
+    {
+     "chars_read": 300000,
+     "bits_per_char": 2.244
+    },
+    {
+     "chars_read": 325000,
+     "bits_per_char": 2.133
+    },
+    {
+     "chars_read": 350000,
+     "bits_per_char": 2.015
+    },
+    {
+     "chars_read": 375000,
+     "bits_per_char": 1.861
+    },
+    {
+     "chars_read": 400000,
+     "bits_per_char": 1.816
+    },
+    {
+     "chars_read": 425000,
+     "bits_per_char": 1.876
+    },
+    {
+     "chars_read": 450000,
+     "bits_per_char": 2.208
+    },
+    {
+     "chars_read": 475000,
+     "bits_per_char": 2.044
+    },
+    {
+     "chars_read": 500000,
+     "bits_per_char": 1.94
+    },
+    {
+     "chars_read": 525000,
+     "bits_per_char": 2.244
+    }
+   ],
+   "sample": "Собака мотив леса в значительной лес, как правило, в том числе 130 ыз образ жизнь советская энциклопедия (в 2-х топливается в традиции собак служебные после распри в 2015 героя Суке героевский саду Н. С. Хрущёве пород состоя определяется средневеков оставшего лесного хозяйства и таксация лесных терминов.\nДо 1991 года российских лесах небольшое количество лесного «Савёлов лес, как правило, у них доминант"
+  }
+ }
+};
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const NS = "http://www.w3.org/2000/svg";
+function el(tag, attrs, parent, text) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; if (parent) parent.appendChild(e); return e; }
+const fmt = n => n.toLocaleString("ru-RU");
+
+const fin = R.organism_curve || R.organism_curve_v4;
+const last = fin[fin.length - 1], lstmLast = R.lstm_curve[R.lstm_curve.length - 1];
+const beat = fin.find(r => r.heldout_bpc <= lstmLast.heldout_bpc);
+const ratio = Math.round(lstmLast.chars_fed / beat.chars_fed);
+document.getElementById("stats").innerHTML = [
+  [last.heldout_bpc.toFixed(3) + " bpc", `организм после ${fmt(Math.round(last.chars_fed / 1e6))} млн символов (LSTM: ${lstmLast.heldout_bpc.toFixed(3)})`],
+  [`в ~${ratio} раз`, `меньше данных, чтобы обойти LSTM, обученную на всём корпусе`],
+  [`${fmt(Math.round(last.chars_per_second / 1000))} тыс./с`, "символов в секунду обучения на одном ядре CPU, без эпох"],
+].map(([b, s]) => `<div class="stat"><b>${b}</b><span>${s}</span></div>`).join("");
+
+// leaderboard
+(function () {
+  const rows = R.leaderboard, svg = document.getElementById("board");
+  const used = new Set(["24_contagion3", "12_contagion", "25_gravity64", "19_words", "23_story", "14_dejavu", "03_market", "20_regional"]);
+  const W = 860, rowH = 20, top = 8, left = 230, right = 70, H = top + rows.length * rowH + 28;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  const max = 3.6, x = v => left + (W - left - right) * v / max;
+  for (let t = 0; t <= 3.5; t += 0.5) {
+    el("line", { x1: x(t), x2: x(t), y1: top, y2: H - 22, stroke: css("--rule"), "stroke-width": 1 }, svg);
+    el("text", { x: x(t), y: H - 6, "text-anchor": "middle" }, svg, t.toFixed(1));
+  }
+  rows.forEach((r, i) => {
+    const y = top + i * rowH;
+    const base = r.id.startsWith("base");
+    const color = r.id === "organism" ? css("--fg") : base ? css("--lstm") : used.has(r.id) ? css("--pass") : css("--fail");
+    el("text", { x: left - 8, y: y + 14, "text-anchor": "end", style: `fill:${css("--fg")};font-family:var(--body);font-size:12px` }, svg, r.label);
+    el("rect", { x: left, y: y + 4, width: Math.max(1, x(r.bpc) - left), height: rowH - 8, fill: color, opacity: base ? 0.9 : 0.75, rx: 2 }, svg);
+    el("text", { x: x(r.bpc) + 6, y: y + 14 }, svg, r.bpc.toFixed(3));
+  });
+})();
+
+// learning curves
+(function () {
+  const svg = document.getElementById("curve"), W = 860, H = 340, L = 56, Rm = 24, T = 16, B = 44;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  const lx = v => L + (W - L - Rm) * (Math.log10(v) - 5) / (Math.log10(2.2e7) - 5);
+  const yMin = 1.0, yMax = 2.3, ly = v => T + (H - T - B) * (yMax - v) / (yMax - yMin);
+  for (const v of [1e5, 3e5, 1e6, 3e6, 1e7, 2.2e7]) {
+    el("line", { x1: lx(v), x2: lx(v), y1: T, y2: H - B, stroke: css("--rule") }, svg);
+    el("text", { x: lx(v), y: H - B + 18, "text-anchor": "middle" }, svg, v >= 1e6 ? (v / 1e6) + " млн" : (v / 1e3) + " тыс.");
+  }
+  for (let v = 1.0; v <= 2.3001; v += 0.2) {
+    el("line", { x1: L, x2: W - Rm, y1: ly(v), y2: ly(v), stroke: css("--rule") }, svg);
+    el("text", { x: L - 8, y: ly(v) + 4, "text-anchor": "end" }, svg, v.toFixed(1));
+  }
+  el("text", { x: L, y: H - 6 }, svg, "скормлено символов (лог. шкала) →");
+  const line = (pts, color, label) => {
+    el("polyline", { points: pts.map(r => `${lx(r.chars_fed)},${ly(r.heldout_bpc)}`).join(" "), fill: "none", stroke: color, "stroke-width": 2.5 }, svg);
+    pts.forEach(r => el("circle", { cx: lx(r.chars_fed), cy: ly(r.heldout_bpc), r: 4, fill: color }, svg));
+    const e = pts[pts.length - 1];
+    el("text", { x: lx(e.chars_fed) - 6, y: ly(e.heldout_bpc) - 10, "text-anchor": "end", style: `fill:${color};font-weight:600` }, svg, `${label} ${e.heldout_bpc.toFixed(3)}`);
+  };
+  line(R.lstm_curve, css("--lstm"), "онлайн-LSTM");
+  line(fin, css("--org"), "организм");
+  document.getElementById("curvecap").textContent =
+    `Ошибка на отложенных историях после каждого этапа обучения. Организм уже после ${fmt(beat.chars_fed)} символов (${beat.heldout_bpc.toFixed(3)} bpc) лучше, чем LSTM после всех ${fmt(lstmLast.chars_fed)} (${lstmLast.heldout_bpc.toFixed(3)}). LSTM: 256 нейронов, один проход, Adam; сравнение с маленькой нейросетью на CPU, а не с большими моделями.`;
+})();
+
+// samples
+document.getElementById("samples").innerHTML = fin.filter((_, i) => i % 2 === 1 || i === fin.length - 1).map(r =>
+  `<div><div class="eyebrow">после ${fmt(r.chars_fed)} символов · ${r.heldout_bpc.toFixed(3)} bpc</div><div class="sample">${r.sample.slice(0, 420).replace(/</g, "&lt;")}</div></div>`).join("");
+
+// facts + russian
+if (R.demo) {
+  document.getElementById("facts").innerHTML = R.demo.one_shot.map(f =>
+    `<div class="cols"><div><div class="eyebrow">до</div><div class="sample">${f.prompt}<em>${f.before.replace(/\n/g, " / ")}</em></div></div>
+     <div><div class="eyebrow">после одного teach()</div><div class="sample">${f.prompt}<em>${f.after_teach.replace(/\n/g, " / ")}</em></div></div>
+     <div><div class="eyebrow">и после ещё 200 тыс. символов чужих историй</div><div class="sample">${f.prompt}<em>${f.after_reading_200k_more_chars.replace(/\n/g, " / ")}</em></div></div></div>`).join("");
+  const c = R.demo.russian.curve, svg = document.getElementById("ru"), W = 860, H = 220, L = 50, Rm = 20, T = 14, B = 36;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  const maxX = c[c.length - 1].chars_read, lx = v => L + (W - L - Rm) * v / maxX, ly = v => T + (H - T - B) * (4.0 - v) / (4.0 - 1.5);
+  for (let v = 1.5; v <= 4.0001; v += 0.5) { el("line", { x1: L, x2: W - Rm, y1: ly(v), y2: ly(v), stroke: css("--rule") }, svg); el("text", { x: L - 8, y: ly(v) + 4, "text-anchor": "end" }, svg, v.toFixed(1)); }
+  for (let v = 0; v <= maxX; v += 100000) el("text", { x: lx(v), y: H - 12, "text-anchor": "middle" }, svg, v / 1000 + " тыс.");
+  el("polyline", { points: c.map(r => `${lx(r.chars_read)},${ly(r.bits_per_char)}`).join(" "), fill: "none", stroke: css("--org"), "stroke-width": 2.5 }, svg);
+  document.getElementById("rusample").textContent = R.demo.russian.sample.slice(0, 500);
+}
+
+document.getElementById("verdict").innerHTML = `
+  <p><b>Прорыва уровня «новый способ обучения» нет.</b> Ни одна из 27 странных идей сама по себе не обогнала классические n-граммы больше чем на пару процентов. Почти все экзотические механизмы проиграли.</p>
+  <p><b>Сильный результат есть, и он собран экспериментом.</b> Рынок механизмов с ставками по Келли, эпидемическая память, обобщение «гравитацией» и метки против коллизий дают ученика, который на этих данных требует примерно в ${ratio} раз меньше текста, чем онлайн-нейросеть, учится мгновенно (одно прочтение, без эпох и без GPU) и запоминает факт после одного урока.</p>
+  <p><b>Где граница.</b> Он предсказывает и пишет локально гладко, но не строит сюжет и не рассуждает. Похожие по духу системы существуют в сжатии данных (PAQ, cmix), так что новизна здесь в сборке и в механизмах-трейдерах, а не в принципе. Сравнивал с маленькой LSTM на CPU; большие трансформеры на больших данных этот подход не догонит.</p>
+  <p><b>Что дальше.</b> Узкое место — выбор следующего слова (46% всей ошибки). Обобщает там только «гравитация». Следующая ставка — сильнее обобщающий механизм без градиентов, и проверять его на том же экзамене.</p>`;
+</script>

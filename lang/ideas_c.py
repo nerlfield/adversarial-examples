@@ -305,3 +305,78 @@ def wordskip(X, A, space):
         else:
             cur = (cur * 131 + x + 1) & 0x7FFFFFFFFFFF
     return bits
+
+
+# 27. ANALOGY OF SITUATIONS: the situation = the set of the last 12 content words of the story. Similar
+#     situations are found by MinHash fingerprints (random "min" signatures that collide for sets that
+#     overlap a lot); what came next in similar situations predicts what comes next now.
+@njit(cache=True)
+def situation(X, A, space, eot):
+    N, O, NBND, R, WIN = len(X), 2, 4, 2, 12
+    NO = O + 1 + NBND
+    T = np.zeros((NO, S, A), np.float32)
+    tot = np.zeros((NO, S), np.float32)
+    uniq = np.zeros((NO, S), np.float32)
+    slots = np.zeros(NO, np.int64)
+    bits = np.zeros(N)
+    p = np.zeros(A)
+    win = np.zeros(WIN, np.int64)
+    nw = 0
+    cur = np.int64(0)
+    plen = 0
+    keys = np.zeros(NBND, np.int64)
+    for i in range(N):
+        for o in range(O + 1):
+            slots[o] = ctx_slot(X, i, o, 107)
+        for b in range(NBND):
+            h = ((keys[b] * 1000003) ^ (cur * 2654435761 + b)) & 0x7FFFFFFFFFFF
+            slots[O + 1 + b] = ((h ^ (h >> 17)) * 0x2545F491) & MASK
+        wb_blend(T, tot, uniq, slots, O, A, p)
+        q = np.zeros(A)
+        conf = 0.0
+        for b in range(NBND):
+            s_ = slots[O + 1 + b]
+            n = tot[O + 1 + b, s_]
+            if n > 0 and nw >= 3:
+                c = n / (n + uniq[O + 1 + b, s_] + 2.0)
+                for a in range(A):
+                    q[a] += c * T[O + 1 + b, s_, a] / n
+                conf += c
+        if conf > 0:
+            lam = conf / (conf + 1.0)
+            for a in range(A):
+                p[a] = (1 - lam) * p[a] + lam * q[a] / conf
+        x = X[i]
+        bits[i] = safe_bits(p[x])
+        for o in range(NO):
+            upd(T, tot, uniq, o, slots[o], x, 1.0)
+        if x == eot:
+            for b in range(NBND):
+                keys[b] = 0
+            nw = 0
+            cur = 0
+            plen = 0
+        elif x == space:
+            if plen >= 3:
+                for k in range(WIN - 1, 0, -1):
+                    win[k] = win[k - 1]
+                win[0] = cur
+                nw = min(nw + 1, WIN)
+                for b in range(NBND):  # band key = combination of R min-hashes over the word set
+                    key = np.int64(b + 1)
+                    for r in range(R):
+                        mn = np.int64(0x7FFFFFFFFFFF)
+                        salt = (b * R + r + 1) * 0x9E3779B1
+                        for k in range(nw):
+                            hv = ((win[k] ^ salt) * 0x2545F491) & 0x7FFFFFFFFFFF
+                            hv ^= hv >> 23
+                            if hv < mn:
+                                mn = hv
+                        key = (key * 1000003 + mn) & 0x7FFFFFFFFFFF
+                    keys[b] = key
+            cur = 0
+            plen = 0
+        else:
+            cur = (cur * 131 + x + 1) & 0x7FFFFFFFFFFF
+            plen += 1
+    return bits

@@ -4,7 +4,7 @@
 
 Type text and press Enter: it learns your text immediately, then continues it.
 Commands:
-  /teach <text>     learn text without replying
+  /teach <text>     memorize a fact (read once, rehearsed twice), no reply
   /feed <file>      learn a whole text file (any language; new characters are added on the fly)
   /write [prompt]   write a story (optionally starting from a prompt)
   /temp <t>         creativity, 0.3 (careful) .. 1.0 (wild); default 0.6
@@ -24,14 +24,17 @@ sys.path.insert(0, str(Path(__file__).parent))
 from organism import NT, Organism  # noqa: E402
 
 DEFAULT = Path(__file__).resolve().parents[1] / "data" / "lang" / "organism_tinystories.npz"
-TRADERS = ["crystal memory", "words", "contagion (recent patterns)", "deja vu (repeats)", "story memory",
-           "gravity (generalization)"]
+TRADERS = ["context memory", "words", "contagion (recent patterns)", "deja vu (repeats)", "story memory",
+           "gravity (generalization)", "cortex (neural, optional)"]
 
 
 def shares(org):
-    W = org.W[:-1]
+    W = org.W[1:org.A + 2]  # the previous-char exchange
     w = (W / W.sum(1, keepdims=True)).mean(0)
-    return {TRADERS[t]: float(w[t]) for t in range(NT)}
+    out = {TRADERS[t]: float(w[t]) for t in range(NT)}
+    if not org.use_cortex:  # the empty cortex slot just echoes the context memory
+        out[TRADERS[0]] += out.pop(TRADERS[6])
+    return out
 
 
 def main():
@@ -54,8 +57,8 @@ def main():
         elif cmd == "/help":
             print(__doc__)
         elif cmd == "/teach":
-            b = org.feed(arg + "\n")
-            print(f"learned {len(arg)} chars (surprise {b.mean():.2f} bits/char)")
+            b = org.teach(arg + "\n")
+            print(f"memorized {len(arg)} chars (surprise on first reading {b.mean():.2f} bits/char)")
         elif cmd == "/feed":
             text = Path(arg).read_text(encoding="utf-8", errors="ignore")
             t = time.time()

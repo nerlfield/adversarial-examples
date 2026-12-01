@@ -35,7 +35,8 @@ HB = 22               # deja vu hash table bits
 # running state indices
 R_CUR, R_W1, R_W2, R_PLEN, R_NREC, R_STORY, R_MPTR, R_MLEN = range(8)
 R_REC = 8             # 6 recent story words
-NR = 14
+R_W3 = 14
+NR = 15
 
 
 # ------------------------------------------------------------------------------------------ hashing
@@ -108,8 +109,11 @@ def predict(H, n, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, fT, ft
     h = mix64(rs[R_W2] * 31 + rs[R_W1], rs[R_CUR] + 2)
     wsl[1] = (1 << WB) + (h & ((1 << WB) - 1))
     tg[O + 2] = tagof(h)
-    for j in range(2):
-        if wtag[wsl[j]] == tg[O + 1 + j]:
+    h = mix64((rs[R_W3] * 31 + rs[R_W2]) * 31 + rs[R_W1], rs[R_CUR] + 3)
+    wsl[2] = (2 << WB) + (h & ((1 << WB) - 1))
+    tg[O + 9] = tagof(h)
+    for j in range(3):
+        if wtag[wsl[j]] == tg[O + 1 + j if j < 2 else O + 9]:
             wb_add(wT, wtot, wuq, wsl[j], A, P[1])
     # 2 contagion: three speeds, each a weighted vote of orders 2..4, blended with crystal
     for a in range(A):
@@ -136,7 +140,7 @@ def predict(H, n, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, fT, ft
                 for a in range(A):
                     fT[s, a] = 0.0
         for a in range(A):
-            P[2, a] += (0.85 * q[a] / qs + 0.15 * P[0, a]) / NS if qs > 0 else P[0, a] / NS
+            P[2, a] += (0.95 * q[a] / qs + 0.05 * P[0, a]) / NS if qs > 0 else P[0, a] / NS
     # 3 deja vu
     for a in range(A):
         P[3, a] = base[a]
@@ -164,7 +168,7 @@ def predict(H, n, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, fT, ft
                 q[a] += c * sT[s, a] / m
             conf += c
     if conf > 0:
-        lam = 0.5 * conf / (conf + 1.0)
+        lam = conf / (conf + 1.0)
         for a in range(A):
             P[4, a] = (1 - lam) * P[4, a] + lam * q[a] / conf
     # 5 gravity
@@ -327,6 +331,7 @@ def advance_running(H, n, x, rs, eot, space, hist, learn_matcher):
                         for r in range(5):
                             rs[R_REC + r] = rs[R_REC + r + 1]
                         rs[R_REC + 5] = rs[R_CUR]
+            rs[R_W3] = rs[R_W2]
             rs[R_W2] = rs[R_W1]
             rs[R_W1] = rs[R_CUR]
         rs[R_CUR] = 0
@@ -385,17 +390,17 @@ def claim(tags, T, tot, uq, s, t):
 
 @njit(cache=True)
 def run_feed(H, n0, n1, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, fT, ftot, flast, sT, stot,
-             suq, gC, gE, gb, hist, mok, ctag, wtag, stag, mh, mt, W, uni, decay, ext):
+             suq, gC, gE, gb, hist, mok, ctag, wtag, stag, mh, mt, W, uni, decay, ext, record=True):
     """Predict-then-learn over H[n0:n1]. Returns bits per char (prequential)."""
     P = np.zeros((NT, A))
     Q = np.zeros((7, A))
     p = np.zeros(A)
     slots = np.zeros(O + 1, np.int64)
-    wsl = np.zeros(2, np.int64)
+    wsl = np.zeros(3, np.int64)
     fsl = np.zeros(NS * CO, np.int64)
     ssl = np.zeros(6, np.int64)
     gsl = np.zeros(NGF, np.int64)
-    tg = np.zeros(O + 3 + 6, np.uint16)
+    tg = np.zeros(O + 10, np.uint16)
     pc = np.zeros(A)
     bits = np.zeros(n1 - n0)
     eta = 0.03
@@ -428,8 +433,8 @@ def run_feed(H, n0, n1, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, 
                         wb_upd(cT, ctot, cuq, slots[o], x, 1.0)
             else:
                 cseen[slots[o]] += 1
-        for j in range(2):
-            if claim(wtag, wT, wtot, wuq, wsl[j], tg[O + 1 + j]):
+        for j in range(3):
+            if claim(wtag, wT, wtot, wuq, wsl[j], tg[O + 1 + j if j < 2 else O + 9]):
                 wb_upd(wT, wtot, wuq, wsl[j], x, 1.0)
         for tb in range(NS * CO):
             fT[fsl[tb], x] += 1
@@ -454,7 +459,7 @@ def run_feed(H, n0, n1, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, 
                 v = gC[gsl[f], d] + eta * force
                 gC[gsl[f], d] = min(3.0, max(-3.0, v))
         uni[x] += 1
-        advance_running(H, n, x, rs, eot, space, hist, True)
+        advance_running(H, n, x, rs, eot, space, hist, record)
     return bits
 
 
@@ -465,11 +470,11 @@ def step_dist(H, n, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, fT, 
     P = np.zeros((NT, A))
     Q = np.zeros((7, A))
     slots = np.zeros(O + 1, np.int64)
-    wsl = np.zeros(2, np.int64)
+    wsl = np.zeros(3, np.int64)
     fsl = np.zeros(NS * CO, np.int64)
     ssl = np.zeros(6, np.int64)
     gsl = np.zeros(NGF, np.int64)
-    tg = np.zeros(O + 3 + 6, np.uint16)
+    tg = np.zeros(O + 10, np.uint16)
     flast_copy = flast  # contagion decay is lazy and idempotent; reading is safe
     predict(H, n, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, fT, ftot, flast_copy, sT, stot, suq,
             gC, gE, gb, hist, mok, P, slots, wsl, fsl, ssl, gsl, decay, uni, ctag, wtag, stag, tg)
@@ -482,10 +487,93 @@ def step_dist(H, n, rs, A, eot, space, cT, ctot, cuq, cseen, wT, wtot, wuq, fT, 
         p[a] = pc[a]
 
 
+@njit(cache=True)
+def wm_learn(H, n, x, rs, fT, ftot, flast, decay):
+    """Working memory while writing: the contagion caches learn the char just written."""
+    for sp in range(NS):
+        for k in range(CO):
+            tb = sp * CO + k
+            s = tb * (1 << CB) + (hctx(H, n, k + 2, 97 + sp) & ((1 << CB) - 1))
+            f = decay[sp] ** (n - flast[s])
+            flast[s] = n
+            ftot[s] *= f
+            for a in range(fT.shape[1]):
+                fT[s, a] *= f
+            fT[s, x] += 1
+            ftot[s] += 1
+
+
+@njit(cache=True)
+def run_sleep(H, n0, n1, A, eot, space, gC, gE, gb, eta, seed):
+    """Sleep: replay H[n0:n1] through the gravity learner only (the one mechanism that learns by small
+    steps and so benefits from a second pass), in random order of short episodes."""
+    np.random.seed(seed)
+    g = np.zeros(DIM)
+    gsl = np.zeros(NGF, np.int64)
+    p = np.zeros(A)
+    L = 256
+    nep = (n1 - n0) // L
+    for e in range(nep):
+        s0 = n0 + np.random.randint(0, max(1, n1 - n0 - L))
+        w1 = np.int64(0)
+        w2 = np.int64(0)
+        cur = np.int64(0)
+        for n in range(s0, s0 + L):
+            x = H[n]
+            if n - s0 >= 24:  # let the word state warm up before learning
+                for o in range(1, 6):
+                    gsl[o - 1] = (o - 1) * (1 << GB) + (hctx(H, n, o, 101) & ((1 << GB) - 1))
+                gsl[5] = 5 * (1 << GB) + (mix64(w1, cur + 5) & ((1 << GB) - 1))
+                gsl[6] = 6 * (1 << GB) + (mix64(0, cur + 7) & ((1 << GB) - 1))
+                gsl[7] = 7 * (1 << GB) + (mix64(w2 * 31 + w1, cur + 9) & ((1 << GB) - 1))
+                for d in range(DIM):
+                    v = 0.0
+                    for f in range(NGF):
+                        v += gC[gsl[f], d]
+                    g[d] = v
+                best = -1e30
+                for a in range(A):
+                    v = gb[a]
+                    for d in range(DIM):
+                        v += g[d] * gE[a, d]
+                    p[a] = v
+                    if v > best:
+                        best = v
+                z = 0.0
+                for a in range(A):
+                    p[a] = np.exp(p[a] - best)
+                    z += p[a]
+                for a in range(A):
+                    p[a] /= z
+                for a in range(A):
+                    err = (1.0 if a == x else 0.0) - p[a]
+                    if abs(err) > 1e-4:
+                        gb[a] += eta * 0.1 * err
+                        for d in range(DIM):
+                            gE[a, d] += eta * 0.2 * err * g[d] / NGF
+                for d in range(DIM):
+                    force = gE[x, d]
+                    for a in range(A):
+                        force -= p[a] * gE[a, d]
+                    for f in range(NGF):
+                        v = gC[gsl[f], d] + eta * force
+                        gC[gsl[f], d] = min(3.0, max(-3.0, v))
+            if x == eot:
+                w1, w2, cur = 0, 0, 0
+            elif x == space:
+                if cur != 0:
+                    w2 = w1
+                    w1 = cur
+                cur = 0
+            else:
+                cur = (cur * 131 + x + 1) & 0x7FFFFFFFFFFF
+
+
 # ------------------------------------------------------------------------------------------- class
 class Organism:
-    def __init__(self, alphabet="", capacity=1 << 26, cortex=True):
+    def __init__(self, alphabet="", capacity=1 << 26, cortex=False, sleep_every=1 << 16):
         self.use_cortex = cortex
+        self.sleep_every = sleep_every
         self.chars = ["\x00unk"]  # id 0 reserved placeholder, replaced below
         self.chars = list(dict.fromkeys(["\x01", " "] + list(alphabet)))[: ACAP - 1]
         self.A = ACAP
@@ -496,10 +584,10 @@ class Organism:
         self.ctot = np.zeros(nslots, np.float32)
         self.cuq = np.zeros(nslots, np.float32)
         self.cseen = np.zeros(nslots, np.float32)
-        self.wT = np.zeros((2 << WB, A), np.uint8)
-        self.wtag = np.zeros(2 << WB, np.uint16)
-        self.wtot = np.zeros(2 << WB, np.float32)
-        self.wuq = np.zeros(2 << WB, np.float32)
+        self.wT = np.zeros((3 << WB, A), np.uint8)
+        self.wtag = np.zeros(3 << WB, np.uint16)
+        self.wtot = np.zeros(3 << WB, np.float32)
+        self.wuq = np.zeros(3 << WB, np.float32)
         nf = NS * CO * (1 << CB)
         self.fT = np.zeros((nf, A), np.float32)
         self.ftot = np.zeros(nf, np.float32)
@@ -575,7 +663,7 @@ class Organism:
 
     # learning
     def feed(self, text, chunk=None, learn_cortex=True):
-        chunk = chunk or (128 if self.use_cortex else 1 << 20)
+        chunk = chunk or (128 if self.use_cortex else 1 << 16)
         """Learn from text. Returns bits per char it needed (how surprised it was). The cortex predicts each
         chunk before it is trained on it, so every number here is an honest prediction."""
         import torch
@@ -592,6 +680,11 @@ class Organism:
                 bits.append(run_feed(self.H, n0, n0 + len(part), self.rs, self.A, self.eot, self.space,
                                      *self._state(), self.W, self.uni, self.decay, ext))
                 self.n += len(part)
+                self._since_sleep = getattr(self, "_since_sleep", 0) + len(part)
+                if self.sleep_every and self._since_sleep >= self.sleep_every:
+                    run_sleep(self.H, max(0, self.n - self.sleep_every), self.n, self.A, self.eot, self.space,
+                              self.gC, self.gE, self.gb, 0.03, self.n)
+                    self._since_sleep = 0
                 continue
             prev = self.H[n0 - 1] if n0 > 0 else self.eot
             inp = torch.as_tensor(np.concatenate([[prev], part[:-1]]).astype(np.int64))[None]
@@ -615,9 +708,20 @@ class Organism:
         """Learn a fact the way people do: say it to yourself a few times. The first reading is scored
         (how surprising it was); the rehearsals push it into long-term context memory, which only keeps
         long contexts seen at least 3 times."""
+        start = self.n
+        rs0 = self.rs.copy()
         first = self.feed(text)
-        for _ in range(repeats - 1):
-            self.feed(text, learn_cortex=False)
+        ids = self.H[start:self.n].copy()
+        pre = self.H[max(0, start - 32):start].copy()
+        for _ in range(repeats - 1):  # inner rehearsal: same lead-in as the real reading, no trace in the timeline
+            rs = rs0.copy()
+            k = self.n + len(pre)
+            self.H[self.n:k] = pre
+            self.H[k:k + len(ids)] = ids
+            ext = np.full((len(ids), self.A), -1.0)
+            run_feed(self.H, k, k + len(ids), rs, self.A, self.eot, self.space, *self._state(),
+                     self.W, self.uni, self.decay, ext, False)
+            self.H[self.n:k + len(ids)] = 0
         return first
 
     def surprise(self, text):
@@ -628,7 +732,7 @@ class Organism:
         self.load_bytes(snap)
         return float(b.mean())
 
-    def write(self, prompt="", length=400, temperature=0.7, seed=0, one_story=True):
+    def write(self, prompt="", length=400, temperature=0.6, seed=0, one_story=True, working_memory=True):
         ids = self.encode(prompt)
         n0 = self.n
         need = n0 + len(ids) + length + 10
@@ -654,12 +758,15 @@ class Organism:
             n = n0 + len(ids)
             p = np.zeros(self.A)
             st = list(self._state())
-            st[9] = flast
+            fT, ftot = self.fT.copy(), self.ftot.copy()
+            st[7], st[8], st[9] = fT, ftot, flast
             for _ in range(length):
                 step_dist(self.H, n, rs, self.A, self.eot, self.space, *st, self.W, self.uni, self.decay, ext, p)
                 q = p[:-1] ** (1.0 / temperature)
                 x = int(rng.choice(len(q), p=q / q.sum()))
                 self.H[n] = x
+                if working_memory:
+                    wm_learn(self.H, n, x, rs, fT, ftot, flast, self.decay)
                 advance_running(self.H, n, x, rs, self.eot, self.space, self.hist, False)
                 if self.use_cortex:
                     logits, state = self._cortex_probs(torch.as_tensor([[x]]), state)
@@ -692,6 +799,7 @@ class Organism:
         o.chars = list(d["chars"])
         o.A = ACAP
         o.n = int(d["n"])
+        o.sleep_every = 1 << 16
         o.seen_chars = int(d["seen"])
         o.H = np.zeros(max(o.n * 2, 1 << 24), np.uint8)
         o.H[:o.n] = d["H"]
